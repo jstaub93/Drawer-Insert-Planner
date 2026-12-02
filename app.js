@@ -2844,6 +2844,10 @@ function phRenderOptions() {
     });
     box.appendChild(card);
   });
+  const dots = $('#ph-dots'); dots.innerHTML = n > 1 ? phs.options.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('') : '';
+  $('#ph-swipe').hidden = n < 2; $('#ph-swipe').textContent = `Swipe sideways to see all ${n} options →`;
+  box.scrollLeft = 0;
+  box.onscroll = () => { const cards = box.children, w = cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : 1, i = Math.min(n - 1, Math.max(0, Math.round(box.scrollLeft / w))); [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i)); };
 }
 function updatePhotoBanner() {
   $('#photo-banner').hidden = !state.photo;

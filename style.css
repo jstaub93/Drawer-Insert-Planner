@@ -437,3 +437,23 @@ body.embed #finish { width: auto; margin: 0; padding: 13px 24px; font-size: 16px
 
 .ph-add { width: auto; justify-self: start; padding: 6px 14px; font-size: 13px; }
 #ph-add-space { margin-bottom: 4px; }
+
+/* the layout options on a phone: one card at a time that you swipe sideways, the next one peeking in; the window scrolls only in one place */
+.ph-swipe, .ph-dots { display: none; }
+#photo-modal.modal-backdrop { overflow: hidden; }
+.ph-modal { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+#ph-s3 .ph-actions { position: static; }
+@media (max-width: 720px) {
+  .ph-opts { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; margin: 10px -4px 4px; padding: 2px 4px 8px; }
+  .ph-opt { flex: 0 0 84%; scroll-snap-align: center; }
+  .ph-thumbsvg { max-height: 44vh; }
+  .ph-swipe { display: block; margin: 0 0 2px; font-weight: 600; }
+  .ph-dots { display: flex; justify-content: center; gap: 8px; margin: 0 0 10px; }
+  .ph-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--rule); }
+  .ph-dots i.on { background: var(--ink); }
+}
+@media (max-width: 720px) {
+  .ph-thumbsvg { max-height: min(36vh, 240px); }
+  .ph-modal { padding: 14px 14px 16px; }
+  .ph-modal .modal-head h2 { font-size: 20px; }
+}

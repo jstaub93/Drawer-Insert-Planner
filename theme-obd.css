@@ -124,3 +124,4 @@ body.embed[data-theme="obd"] .finish-bar, [data-theme="obd"] body.embed .finish-
 [data-theme="obd"] .ph-thumb { border-radius: 14px; }
 [data-theme="obd"] .ph-bar i { background: #141414; }
 [data-theme="obd"] .ph-embed-size { background: #faf8f6; }
+@media (max-width: 720px) { [data-theme="obd"] .ph-modal .modal-head h2 { font-size: 21px; } [data-theme="obd"] .ph-modal { padding: 16px 16px 18px; } }
