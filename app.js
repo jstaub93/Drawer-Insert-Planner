@@ -14,6 +14,7 @@
 const MM_PER_IN = 25.4;           // only used to size the printed drawing in millimetres
 const OBD = new URLSearchParams(location.search).get('theme') === 'obd';      // Organizer By Design: its own sheet thickness, price and weight (see priceFor)
 let WALL = 0.17;                  // sheet thickness: outer wall and divider thickness (in); set from the insert height by drawerSize()
+const rim = () => (OBD ? 0 : WALL);      // the border around the spaces: the outer walls (Stauber). Organizer By Design inserts are a base with dividers on it, no outer walls
 const wallFor = H => (OBD ? state.thick || (H > 3 + 1e-9 ? 0.375 : 0.25) : 0.17);       // OBD builds in 1/4 in sheet, or 3/8 in: 3/8 above 3 in tall unless the customer chose
 const MIN_CELL = OBD ? 0.5 : 1 / 16;   // smallest compartment edge (in), wall to wall: Organizer By Design needs 1/2 in; otherwise no real limit, just enough that two dividers never sit on top of each other
 const MIN_TEXT = OBD ? '1/2″' : '1/16″';
@@ -245,7 +246,7 @@ function minFace(lines, R) {
 }
 
 function layoutOf(segs, W, L) {
-  const R = { x: WALL, y: WALL, w: W - 2 * WALL, h: L - 2 * WALL };
+  const e = rim(), R = { x: e, y: e, w: W - 2 * e, h: L - 2 * e };
   const lines = segGeom(segs, R);
   const divs = lines.map(g => ({ sid: g.id, axis: g.axis, x: g.axis === 'v' ? g.pos : g.s, y: g.axis === 'v' ? g.s : g.pos, w: g.axis === 'v' ? WALL : g.e - g.s, h: g.axis === 'v' ? g.e - g.s : WALL }));
   const cells = regionFaces(R.x, R.y, R.w, R.h, lines.map(lineRect)).map((f, k) => ({ ...f, id: k + 1 }));
@@ -255,7 +256,7 @@ function currentLayout() {
   const { W, L } = drawerSize();
   return layoutOf(state.segs, W, L);
 }
-const wholeRect = () => { const { W, L } = drawerSize(); return { x: WALL, y: WALL, w: W - 2 * WALL, h: L - 2 * WALL }; };
+const wholeRect = () => { const { W, L } = drawerSize(), e = rim(); return { x: e, y: e, w: W - 2 * e, h: L - 2 * e }; };
 const divSeg = d => (d.axis === 'v' ? { axis: 'v', pos: d.x, s: d.y, e: d.y + d.h } : { axis: 'h', pos: d.y, s: d.x, e: d.x + d.w });
 const layoutLines = () => currentLayout().lines.map(({ axis, pos, s, e }) => ({ axis, pos, s, e }));
 
@@ -2069,7 +2070,7 @@ function designData() {
   const r = v => Math.round(v * 10000) / 10000;
   return {
     metadata: { version: '2.0', units: 'inches', drawer_interior_in: { width: unitsToIn(state.drawer.w), length: unitsToIn(state.drawer.l), height: unitsToIn(state.drawer.h) }, safety_gap_in: unitsToIn(state.gap), drawer_label: drawerLabel(), ...(state.photo || state.suggested ? { suggested_from_photo: true, drawer_size_confirmed_measured: !state.photo } : {}) },   // drawer.* below is the insert itself
-    drawer: { width_in: r(W), length_in: r(L), height_in: r(H), thickness_in: WALL, part_height_in: r(partH) },   // height_in is overall
+    drawer: { width_in: r(W), length_in: r(L), height_in: r(H), thickness_in: WALL, part_height_in: r(partH), exterior_walls: !OBD },   // height_in is overall
     dividers: physicalDividers(divs).map((d, i) => ({
       id: `divider-${i}`, orientation: d.axis === 'v' ? 'vertical' : 'horizontal',
       x_in: r(d.axis === 'v' ? d.pos : d.start), y_in: r(d.axis === 'v' ? d.start : d.pos), length_in: r(d.length),
@@ -2121,7 +2122,7 @@ function sheetData({ pdf = false } = {}) {
         ['Open spaces', String(data.compartments.length)],
       ] },
       ...(pdf ? [] : [{ title: 'Cost estimate', right: [1], total: true, rows: [
-        ['Insert (bottom and outer walls)', fmtMoney(pb.drawer)],
+        [OBD ? 'Insert (base)' : 'Insert (bottom and outer walls)', fmtMoney(pb.drawer)],
         [`Dividers (${pb.dividers}, ${pb.dividerArea.toFixed(1)} sq in)`, fmtMoney(pb.dividerCost)],
         ['Estimated total', fmtMoney(pb.total)],
       ] }]),
