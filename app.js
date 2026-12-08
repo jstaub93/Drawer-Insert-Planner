@@ -2342,6 +2342,7 @@ async function saveFile(name, data, btn) {
 }
 
 $('#open-review').addEventListener('click', openReview);
+$('#dl-pdf').addEventListener('click', () => saveFile('Layout_Drawing.pdf', makePlanPdf(), $('#dl-pdf-label')));       // the plan's PDF, without leaving the planner
 $('#rev-close').addEventListener('click', () => { $('#review').hidden = true; });
 $('#review').addEventListener('pointerdown', e => { if (e.target.id === 'review') $('#review').hidden = true; });
 const csvText = () => ['qty,part,dim_a_in,dim_b_in', ...cutList().map(c => `${c.qty},${c.part},${c.a.toFixed(3)},${c.b.toFixed(3)}`)].join('\n') + '\n';
