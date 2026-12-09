@@ -568,7 +568,7 @@ function physicalDividers(divs) {
 const SHIP = { acrylic: 1.18 * 16.387064 / 453.59237, honeycomb: 6 / (48 * 96), allowance: 2, safety: 1.10, divisor: 139 };
 // Organizer By Design: its own price formula, the same as its other products (29.83 + 0.4 x thickness x (base + divider area)) with
 // a further 19.83 and 15% on top for a custom layout, and its weight formula. The area of dividers uses their full height.
-const OBD_PRICE = { base: 29.83, extra: 19.83, rate: 0.4, markup: 1.15 };
+const OBD_PRICE = { base: 29.83, extra: 19.83, rate: 0.4, markup: 1.15, raise: 1.15 };       // markup: the custom-layout 15%; raise: a further 15% on the whole price (Dec 2026)
 const obdArea = (W, L, H, DA) => { const part = H - wallFor(H); return W * L + (part > 0 ? DA * H / part : 0); };
 function shippingFor(W, L, H, N, DA) {
   if (OBD) { const w = Math.round(1.2 * 0.038 * wallFor(H) * obdArea(W, L, H, DA) * 100) / 100; return { obd: true, actual: w, dimensional: 0, boxDims: [], billable: w }; }
@@ -583,7 +583,7 @@ function shippingFor(W, L, H, N, DA) {
   return { acrylic, box, actual, dimensional, boxDims: [round(a), round(b), round(c)], billable: Math.max(1, Math.ceil(Math.max(actual, dimensional) - 1e-9)) };
 }
 function priceFor(W, L, H, N, DA) {
-  if (OBD) return (OBD_PRICE.base + OBD_PRICE.extra + OBD_PRICE.rate * wallFor(H) * obdArea(W, L, H, DA)) * OBD_PRICE.markup;
+  if (OBD) return (OBD_PRICE.base + OBD_PRICE.extra + OBD_PRICE.rate * wallFor(H) * obdArea(W, L, H, DA)) * OBD_PRICE.markup * OBD_PRICE.raise;
   const h = H - WALL, S = h > 0 ? DA / h : 0;
   const area = W * L + 2 * h * (L + W - 2 * WALL) + DA;                       // every part that gets cut
   const cut = 6 * (W + L) - 8 * WALL + 8 * h + 2 * S + 2 * N * h;              // laser cutting length
