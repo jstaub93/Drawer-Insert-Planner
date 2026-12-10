@@ -198,17 +198,22 @@ function segsFromLines(R, lines) {
   const segs = [];
   for (const l of lines) {
     const [w0, w1] = l.axis === 'v' ? [R.y, R.y + R.h] : [R.x, R.x + R.w];
-    const attach = (val, wall) => {
+    // An end rests on the face of the divider it meets that looks towards the divider's own run: the start of a divider on the far face
+    // (e = 1) of one before it, the finish on the near face (e = 0) of one after it. An end given anywhere inside that divider's
+    // thickness counts as resting on it and is put on the right face, so a divider never ends up running through the one it meets.
+    const attach = (val, wall, start) => {
       if (Math.abs(val - wall) < EPS) return { r: null, e: 0 };
       let best = null;
       for (const q of lines) {
         if (q === l || q.axis === l.axis) continue;
         if (q.s > l.pos + WALL + EPS || q.e < l.pos - EPS) continue;                            // it must reach this divider
-        for (const e of [0, 1]) { const d = Math.abs(val - (q.pos + e * WALL)); if (d < EPS && (!best || d < best.d - 1e-9)) best = { r: q.id, e, d }; }
+        if (val < q.pos - EPS || val > q.pos + WALL + EPS) continue;
+        const e = start ? 1 : 0, d = Math.abs(val - (q.pos + e * WALL));
+        if (!best || d < best.d - 1e-9) best = { r: q.id, e, d };
       }
       return best ? { r: best.r, e: best.e } : null;
     };
-    const a = attach(l.s, w0), b = attach(l.e, w1);
+    const a = attach(l.s, w0, true), b = attach(l.e, w1, false);
     if (!a || !b) return null;
     segs.push({ id: l.id, axis: l.axis, u: (l.pos - (l.axis === 'v' ? R.x : R.y)) / ((l.axis === 'v' ? R.w : R.h) - WALL), a, b });
   }
@@ -615,6 +620,11 @@ function loadSnapshot(text) {
 function persist() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ u: IN, decimal: state.decimal, dims: state.dims, drawer: state.drawer, gap: state.gap, label: state.label, thick: state.thick, segs: state.segs, eq: state.eq, fix: state.fix, names: state.names, photo: state.photo, suggested: state.suggested })); } catch (e) { /* storage unavailable */ }
 }
+// A divider's start rests on the far face of the divider before it and its finish on the near face of the one after it. Layouts saved
+// before that was always so can have an end on the wrong face (so the divider ran through the one it meets): put it right.
+function healEnds(segs) {
+  for (const g of segs) { if (g.a && g.a.r != null) g.a.e = 1; if (g.b && g.b.r != null) g.b.e = 0; }
+}
 function restore() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
@@ -629,7 +639,7 @@ function restore() {
       const { W, L } = drawerSize();
       state.thick = OBD && (saved.thick === 0.25 || saved.thick === 0.375) ? saved.thick : null;
       state.fix = []; state.names = []; state.photo = !!saved.photo; state.suggested = !!saved.suggested;
-      if (Array.isArray(saved.segs)) { state.segs = saved.segs; state.eq = Array.isArray(saved.eq) ? saved.eq : []; state.fix = Array.isArray(saved.fix) ? saved.fix : []; state.names = Array.isArray(saved.names) ? saved.names.filter(n => n && typeof n.name === 'string').map(n => ({ ...n, name: cleanName(n.name) })) : []; }
+      if (Array.isArray(saved.segs)) { healEnds(saved.segs); state.segs = saved.segs; state.eq = Array.isArray(saved.eq) ? saved.eq : []; state.fix = Array.isArray(saved.fix) ? saved.fix : []; state.names = Array.isArray(saved.names) ? saved.names.filter(n => n && typeof n.name === 'string').map(n => ({ ...n, name: cleanName(n.name) })) : []; }
       else if (saved.root && saved.root.free && Array.isArray(saved.root.free.segs)) { state.segs = saved.root.free.segs; state.eq = []; }
       else { const m = migrateTree(saved.root, saved.eq, W, L); state.segs = m.segs; state.eq = m.eq; }      // a layout saved as a tree of grids and L-shapes: now just its dividers
       if (!segsValid(state.segs, wholeRect())) { state.segs = []; state.eq = []; state.fix = []; state.names = []; }        // a layout that cannot be made at this size: start empty
@@ -1451,8 +1461,10 @@ function planPartDelete(seg) {
   for (const l of currentLayout().lines) {
     const d = stripLine(l);
     if (l.id === seg.id) {
-      if (seg.s - d.s > EPS) segs.push({ ...d, e: seg.s });
-      if (d.e - seg.e > EPS) segs.push({ ...d, s: seg.e });
+      // the part runs from one crossing divider's far face to the next one's near face: what is left stops at the crossing divider's
+      // near face (not its far face, which would run the end through it)
+      if (seg.s - d.s > EPS) segs.push({ ...d, e: seg.s - WALL });
+      if (d.e - seg.e > EPS) segs.push({ ...d, s: seg.e + WALL });
     } else segs.push(d);
   }
   return rebuildWithout(segs);
