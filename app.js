@@ -208,8 +208,10 @@ function segsFromLines(R, lines) {
         if (q === l || q.axis === l.axis) continue;
         if (q.s > l.pos + WALL + EPS || q.e < l.pos - EPS) continue;                            // it must reach this divider
         if (val < q.pos - EPS || val > q.pos + WALL + EPS) continue;
-        const e = start ? 1 : 0, d = Math.abs(val - (q.pos + e * WALL));
-        if (!best || d < best.d - 1e-9) best = { r: q.id, e, d };
+        // Where q only runs up to this divider's face (the corner of an L: each divider ends on the other) this end may take either face, so a
+        // vertical can run on over the corner square. Where q runs through this divider's line, the end must stay on the face it looks towards.
+        const endsOnMe = q.s >= l.pos + WALL - EPS || q.e <= l.pos + EPS;
+        for (const e of endsOnMe ? [0, 1] : [start ? 1 : 0]) { const d = Math.abs(val - (q.pos + e * WALL)); if (!best || d < best.d - 1e-9) best = { r: q.id, e, d }; }
       }
       return best ? { r: best.r, e: best.e } : null;
     };
@@ -623,7 +625,13 @@ function persist() {
 // A divider's start rests on the far face of the divider before it and its finish on the near face of the one after it. Layouts saved
 // before that was always so can have an end on the wrong face (so the divider ran through the one it meets): put it right.
 function healEnds(segs) {
-  for (const g of segs) { if (g.a && g.a.r != null) g.a.e = 1; if (g.b && g.b.r != null) g.b.e = 0; }
+  const byId = new Map(segs.map(g => [g.id, g]));
+  // Two dividers that rest on each other (the corner of an L) are left as they are: there the end may be on either face of the other.
+  const mutual = (g, spec) => { const q = byId.get(spec.r); return !!q && ((q.a && q.a.r === g.id) || (q.b && q.b.r === g.id)); };
+  for (const g of segs) {
+    if (g.a && g.a.r != null && !mutual(g, g.a)) g.a.e = 1;
+    if (g.b && g.b.r != null && !mutual(g, g.b)) g.b.e = 0;
+  }
 }
 function restore() {
   try {
