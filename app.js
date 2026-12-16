@@ -3074,7 +3074,26 @@ function rsSetCart(items) {
   ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
   drop.addEventListener('drop', e => rsFromFile(e.dataTransfer.files[0]));
-  window.addEventListener('message', e => { if (e.source === window.parent && e.data && e.data.type === 'drawer-insert-cart') rsSetCart(e.data.designs); });
+  window.addEventListener('message', e => {
+    if (e.source !== window.parent || !e.data) return;
+    if (e.data.type === 'drawer-insert-cart') rsSetCart(e.data.designs);
+    if (e.data.type === 'drawer-insert-load') editFromCart(String(e.data.json || ''));
+  });
+}
+// The cart's "Edit design" link: open that cart line's design straight away (the customer asked for it, so no question first)
+async function editFromCart(url) {
+  if (!isEmbed() || !okDesignUrl(url)) return;
+  try {
+    const res = await fetch(url, { credentials: 'omit' });
+    if (!res.ok) throw new Error('http');
+    const text = await res.text();
+    if (text.length > 5 * 1024 * 1024) throw new Error('size');
+    loadDesign(JSON.parse(text));
+    rs.from = { json: url };
+    showNote('Your design is open. When you add it to your cart, remove the earlier copy from your cart so you only have the new one.', 'info', 12000);
+  } catch (e) {
+    showNote(e && e.design ? e.message : 'That design could not be opened. Use "Continue a design" and pick it from your cart or a saved file.', 'info', 12000);
+  }
 }
 
 /* ---------- init ---------- */
