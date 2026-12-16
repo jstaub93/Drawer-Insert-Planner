@@ -65,15 +65,18 @@ const $ = (s, el = document) => el.querySelector(s);
 const on = (s, ev, fn) => { const el = $(s); if (el) el.addEventListener(ev, fn); };
 // Sizes are whole numbers of ten-thousandths of an inch (the finest the planner takes), so decimal input is exact and
 // the fraction lists (steps of 1/8 in) are just every 1250th value.
-const IN = 10000, EIGHTH = IN / 8;
+const IN = 10000, EIGHTH = IN / 8, THIRTYSECOND = IN / 32;
 const unitsToIn = n => n / IN;
 const snapEighth = n => Math.round(n / EIGHTH) * EIGHTH;
 const fmt2 = v => (Math.round(v * 1e4) / 1e4).toFixed(2);             // rounded first, so two equal sizes always read alike
 const fmtDecimal = n => String(+(n / IN).toFixed(4));                     // 12.1875, 12.5, 12
-function fmtIn(n) {                                                      // a size as fractions (12 1/8) or, in decimal mode, decimals (12.125)
-  if (state.decimal || n % EIGHTH !== 0) return fmtDecimal(n);
-  const e = n / EIGHTH, whole = Math.floor(e / 8), r = e % 8;
-  return `${whole || ''}${r ? (whole ? ' ' : '') + FRACS[r] : ''}`;
+function fmtIn(n) {                                                      // a size as fractions (12 1/8, 2 15/16, 31/32) or, in decimal mode, decimals (12.125)
+  const t = Math.round(n / THIRTYSECOND);
+  if (state.decimal || Math.abs(n - t * THIRTYSECOND) > 1e-6) return fmtDecimal(n);
+  const whole = Math.floor(t / 32);
+  let num = t % 32, den = 32;
+  while (num && num % 2 === 0) { num /= 2; den /= 2; }
+  return `${whole || ''}${num ? (whole ? ' ' : '') + num + '/' + den : ''}`;
 }
 const fmtMoney = v => '$' + v.toFixed(2);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -88,14 +91,17 @@ const svgEl = (tag, attrs = {}) => {
 // The customer measures the drawer's inside (state.drawer) and chooses a safety gap (state.gap, taken off each side
 // of the width and length and once off the height). Everything else in the planner (layout, price, exports) works on
 // the resulting insert size, state.dims.
-const GAPS = [0, 1, 2, 3, 4].map(g => g * EIGHTH);    // the list: none, 1/8, 1/4, 3/8, 1/2 inch
+const GAPS = [0, THIRTYSECOND, 2 * THIRTYSECOND, EIGHTH, 2 * EIGHTH, 3 * EIGHTH, 4 * EIGHTH];    // the list: none, 1/32, 1/16, 1/8, 1/4, 3/8, 1/2 inch
+const nearestGap = g => GAPS.reduce((best, c) => (Math.abs(c - g) < Math.abs(best - g) ? c : best), 0);
 const GAP_MAX = 4 * EIGHTH;                           // decimal input takes any gap from 0 to 1/2 inch
 const DEFAULT_GAP = EIGHTH;
 function drawerLimits(g = state.gap) {                // interior sizes that give an insert the store can make: 5-47 in wide and long, 1/2-15 in high (Organizer By Design: walls at least 1 in tall, so 1 1/4-15 in)
   return { w: [5 * IN + 2 * g, 47 * IN + 2 * g], l: [5 * IN + 2 * g, 47 * IN + 2 * g], h: [(OBD ? 1.25 : 0.5) * IN + g, 15 * IN + g] };
 }
 function syncInsert() {
-  const lim = drawerLimits(), clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
+  const lim = drawerLimits();
+  // in fraction mode the drawer sizes stay on the 1/8 in grid, whatever the gap does to the limits (a 1/32 gap puts them off it)
+  const clamp = (v, [lo, hi]) => (state.decimal ? Math.min(hi, Math.max(lo, v)) : Math.min(Math.floor(hi / EIGHTH + 1e-9) * EIGHTH, Math.max(Math.ceil(lo / EIGHTH - 1e-9) * EIGHTH, v)));
   state.drawer = { w: clamp(state.drawer.w, lim.w), l: clamp(state.drawer.l, lim.l), h: clamp(state.drawer.h, lim.h) };
   state.dims = { w: state.drawer.w - 2 * state.gap, l: state.drawer.l - 2 * state.gap, h: state.drawer.h - state.gap };
 }
@@ -208,10 +214,8 @@ function segsFromLines(R, lines) {
         if (q === l || q.axis === l.axis) continue;
         if (q.s > l.pos + WALL + EPS || q.e < l.pos - EPS) continue;                            // it must reach this divider
         if (val < q.pos - EPS || val > q.pos + WALL + EPS) continue;
-        // Where q only runs up to this divider's face (the corner of an L: each divider ends on the other) this end may take either face, so a
-        // vertical can run on over the corner square. Where q runs through this divider's line, the end must stay on the face it looks towards.
-        const endsOnMe = q.s >= l.pos + WALL - EPS || q.e <= l.pos + EPS;
-        for (const e of endsOnMe ? [0, 1] : [start ? 1 : 0]) { const d = Math.abs(val - (q.pos + e * WALL)); if (!best || d < best.d - 1e-9) best = { r: q.id, e, d }; }
+        const e = start ? 1 : 0, d = Math.abs(val - (q.pos + e * WALL));
+        if (!best || d < best.d - 1e-9) best = { r: q.id, e, d };
       }
       return best ? { r: best.r, e: best.e } : null;
     };
@@ -625,13 +629,7 @@ function persist() {
 // A divider's start rests on the far face of the divider before it and its finish on the near face of the one after it. Layouts saved
 // before that was always so can have an end on the wrong face (so the divider ran through the one it meets): put it right.
 function healEnds(segs) {
-  const byId = new Map(segs.map(g => [g.id, g]));
-  // Two dividers that rest on each other (the corner of an L) are left as they are: there the end may be on either face of the other.
-  const mutual = (g, spec) => { const q = byId.get(spec.r); return !!q && ((q.a && q.a.r === g.id) || (q.b && q.b.r === g.id)); };
-  for (const g of segs) {
-    if (g.a && g.a.r != null && !mutual(g, g.a)) g.a.e = 1;
-    if (g.b && g.b.r != null && !mutual(g, g.b)) g.b.e = 0;
-  }
+  for (const g of segs) { if (g.a && g.a.r != null) g.a.e = 1; if (g.b && g.b.r != null) g.b.e = 0; }
 }
 function restore() {
   try {
@@ -640,9 +638,10 @@ function restore() {
       const k = saved.u === IN ? 1 : EIGHTH;                       // saves made before decimal input counted eighths of an inch
       const scale = o => o && { w: Math.round(o.w * k), l: Math.round(o.l * k), h: Math.round(o.h * k) };
       state.dims = scale(saved.dims);
-      state.gap = Number.isFinite(saved.gap) && saved.gap * k >= 0 && saved.gap * k <= GAP_MAX ? Math.round(saved.gap * k) : 0;       // older saves were sizes of the insert itself: no gap
+      state.gap = Number.isFinite(saved.gap) && saved.gap * k >= 0 && saved.gap * k <= GAP_MAX ? (GAPS.includes(saved.gap * k) ? saved.gap * k : Math.round(saved.gap * k)) : 0;       // older saves were sizes of the insert itself: no gap
       state.drawer = scale(saved.drawer) || { w: state.dims.w + 2 * state.gap, l: state.dims.l + 2 * state.gap, h: state.dims.h + state.gap };
-      state.decimal = !!saved.decimal || [state.drawer.w, state.drawer.l, state.drawer.h, state.gap].some(v => v % EIGHTH !== 0);
+      if (saved.drawer) state.dims = { w: state.drawer.w - 2 * state.gap, l: state.drawer.l - 2 * state.gap, h: state.drawer.h - state.gap };      // exact, whatever the gap (1/32 is not a whole ten-thousandth)
+      state.decimal = !!saved.decimal || [state.drawer.w, state.drawer.l, state.drawer.h].some(v => v % EIGHTH !== 0) || !GAPS.includes(state.gap);
       state.label = cleanLabel(saved.label);
       const { W, L } = drawerSize();
       state.thick = OBD && (saved.thick === 0.25 || saved.thick === 0.375) ? saved.thick : null;
@@ -1751,7 +1750,7 @@ function refresh() {
 // The select lists count eighths of an inch (value 97 = 12 1/8 in); the planner itself works in ten-thousandths.
 function fillSelect(sel, from, to, value) {
   sel.innerHTML = '';
-  for (let n = from; n <= to; n += EIGHTH) {
+  for (let n = Math.ceil(from / EIGHTH - 1e-9) * EIGHTH; n <= to + 1e-9; n += EIGHTH) {         // the 1/8 in grid, whatever the gap makes of the limits
     const o = document.createElement('option');
     o.value = n / EIGHTH;
     o.textContent = `${fmtIn(n)}″`;
@@ -1772,10 +1771,10 @@ function showSizes() {                                // the three drawer boxes,
     else fillSelect($(id), lim[k][0], lim[k][1], state.drawer[k]);
   }
   const gap = $('#dim-gap');
-  if (!gap.options.length) for (const g of GAPS) gap.add(new Option(g ? `${fmtIn(g)}″` : 'None', g / EIGHTH));
-  else for (const o of gap.options) o.textContent = +o.value ? `${fmtIn(o.value * EIGHTH)}″` : 'None';
+  if (!gap.options.length) for (const g of GAPS) gap.add(new Option(g ? `${fmtIn(g)}″` : 'None', String(g)));
+  else for (const o of gap.options) o.textContent = +o.value ? `${fmtIn(+o.value)}″` : 'None';
   gap.hidden = dec; $('#dim-gap-dec').hidden = !dec;
-  if (dec) $('#dim-gap-dec').value = fmtDecimal(state.gap); else gap.value = state.gap / EIGHTH;
+  if (dec) $('#dim-gap-dec').value = fmtDecimal(state.gap); else gap.value = String(state.gap);
   $('#drawer-label').value = state.label;
   showThick();
   const d = state.dims;
@@ -1812,7 +1811,7 @@ $('#drawer-label').addEventListener('input', e => {
   state.label = v;
   persist();
 });
-$('#dim-gap').addEventListener('change', () => { state.gap = +$('#dim-gap').value * EIGHTH; sizesChanged(); });
+$('#dim-gap').addEventListener('change', () => { state.gap = +$('#dim-gap').value; sizesChanged(); });
 $('#thick-sel').addEventListener('change', e => chooseThick(+e.target.value));
 $('#thick-warn-use').addEventListener('click', () => chooseThick(0.375));
 
@@ -1844,7 +1843,7 @@ for (const [id, name] of [...SIZE_FIELDS.map(([k, n, i]) => [i + '-dec', n]), ['
 $('#unit-toggle').addEventListener('click', () => {
   if (state.decimal) {                               // back to fractions: round every size to the nearest 1/8 in
     const before = JSON.stringify([state.drawer, state.gap]);
-    state.gap = clamp(snapEighth(state.gap), 0, GAP_MAX);
+    state.gap = nearestGap(state.gap);
     for (const k of ['w', 'l', 'h']) state.drawer[k] = snapEighth(state.drawer[k]);
     state.decimal = false;
     syncInsert();                                    // the limits move with the gap: keep every size on the 1/8 in grid
@@ -2087,7 +2086,7 @@ function designData() {
   const { W, L, H, partH } = drawerSize();
   const lay = currentLayout(), { cells, divs } = lay, byKey = nameLookup();
   const sorted = sortCells(cells);
-  const r = v => Math.round(v * 10000) / 10000;
+  const r = v => Math.round(v * 100000) / 100000;                              // five decimals: a 1/32 in gap needs them
   return {
     metadata: { version: '2.0', units: 'inches', drawer_interior_in: { width: unitsToIn(state.drawer.w), length: unitsToIn(state.drawer.l), height: unitsToIn(state.drawer.h) }, safety_gap_in: unitsToIn(state.gap), drawer_label: drawerLabel(), ...(state.photo || state.suggested ? { suggested_from_photo: true, drawer_size_confirmed_measured: !state.photo } : {}) },   // drawer.* below is the insert itself
     drawer: { width_in: r(W), length_in: r(L), height_in: r(H), thickness_in: WALL, part_height_in: r(partH), exterior_walls: !OBD },   // height_in is overall
@@ -2129,7 +2128,7 @@ function sheetData({ pdf = false } = {}) {
   const cuts = cutList();
   const pb = priceBreakdown();
   const inch = v => v.toFixed(2) + '"';
-  const exact = (v, min = 2) => { let t = String(+v.toFixed(4)); const d = (t.split('.')[1] || '').length; if (d < min) t = v.toFixed(min); return t + '"'; };      // up to four decimals, at least two
+  const exact = (v, min = 2) => { let t = String(+v.toFixed(5)); const d = (t.split('.')[1] || '').length; if (d < min) t = v.toFixed(min); return t + '"'; };      // up to four decimals, at least two
   return {
     sections: [
       { title: 'Sizes', right: [1], rows: [
