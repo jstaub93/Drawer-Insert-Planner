@@ -118,6 +118,11 @@ select:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px
 .help summary { cursor: pointer; font: 600 16px var(--font-head); letter-spacing: 0.06em; text-transform: uppercase; }
 .help ul, .help ol { margin: 10px 0 0; padding-left: 20px; color: var(--ink-2); font-size: 13.5px; }
 .help li + li { margin-top: 6px; }
+/* the photo and resume cards fold up to one line */
+#photo-card, #resume-card { padding: 9px 16px; }
+#photo-card[open], #resume-card[open] { padding-bottom: 14px; }
+#photo-card summary, #resume-card summary { font-size: 14px; }
+#photo-card .note, #resume-card .note { margin: 8px 0 10px; }
 
 /* ---------- plan ---------- */
 .plan { background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; min-width: 0; display: flex; flex-direction: column; }

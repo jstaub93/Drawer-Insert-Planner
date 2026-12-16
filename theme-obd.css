@@ -125,3 +125,8 @@ body.embed[data-theme="obd"] .finish-bar, [data-theme="obd"] body.embed .finish-
 [data-theme="obd"] .ph-bar i { background: #141414; }
 [data-theme="obd"] .ph-embed-size { background: #faf8f6; }
 @media (max-width: 720px) { [data-theme="obd"] .ph-modal .modal-head h2 { font-size: 21px; } [data-theme="obd"] .ph-modal { padding: 16px 16px 18px; } }
+
+/* the photo and resume cards fold up to one line */
+[data-theme="obd"] #photo-card, [data-theme="obd"] #resume-card { padding: 11px 18px; }
+[data-theme="obd"] #photo-card[open], [data-theme="obd"] #resume-card[open] { padding-bottom: 16px; }
+[data-theme="obd"] #photo-card summary, [data-theme="obd"] #resume-card summary { font-size: 15px; }
