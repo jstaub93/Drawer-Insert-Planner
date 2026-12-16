@@ -255,6 +255,9 @@ body.embed .zoom-ctl { right: auto; left: 10px; }
 #rev-body .drawing svg { display: block; width: 100%; max-width: 100%; height: auto; margin: 0 auto; }
 #rev-body .hint { margin: 6px 0 0; font-size: 12px; color: var(--ink-2); }
 
+/* wide screens: the plan stays in view while the settings on the left scroll */
+@media (min-width: 901px) { .plan { position: sticky; top: 12px; } }
+
 /* ---------- small screens ---------- */
 @media (max-width: 900px) {
   .bench { grid-template-columns: minmax(0, 1fr); }
@@ -309,7 +312,7 @@ body.editor-full .rail { display: none; }
 /* the insert size, after the safety gap */
 .insert-box { margin-top: 12px; padding: 10px 12px; border: 1px solid #b5d9d3; background: var(--accent-soft); border-radius: 4px; display: grid; gap: 2px; }
 .insert-box span { font: 600 12px var(--font-body); color: var(--ink-2); letter-spacing: .04em; text-transform: uppercase; }
-.insert-box b { font: 700 19px var(--font-mono); color: var(--ink); }
+.insert-box b { font: 700 17px var(--font-mono); color: var(--ink); }
 .insert-box small { font-size: 12px; color: var(--ink-2); line-height: 1.35; }
 
 /* "this layout is empty" confirmation in the embedded planner */
@@ -471,3 +474,13 @@ body.embed #finish { width: auto; margin: 0; padding: 13px 24px; font-size: 16px
 .rs-drop { min-height: 110px; }
 .rs-save { position: static; padding-top: 0; }
 #resume-card .btn { width: 100%; }
+
+/* phone: a compact toolbar (icons for undo, redo and expand) so the plan starts higher */
+@media (max-width: 600px) {
+  .plan-bar { padding: 6px 8px; gap: 2px 6px; }
+  .tool { padding: 7px 8px; }
+  #undo .lbl, #redo .lbl, #expand .lbl { display: none; }
+  .tools { gap: 2px; }
+  .bar-end { gap: 2px 6px; width: 100%; justify-content: space-between; }
+  .bar-end .status { flex: 1 0 100%; order: -1; padding: 0 4px; }
+}

@@ -1778,7 +1778,7 @@ function showSizes() {                                // the three drawer boxes,
   $('#drawer-label').value = state.label;
   showThick();
   const d = state.dims;
-  $('#insert-size').textContent = `${fmtIn(d.w)}″ × ${fmtIn(d.l)}″ × ${fmtIn(d.h)}″`;
+  $('#insert-size').textContent = `${fmtIn(d.w)}″ × ${fmtIn(d.l)}″ × ${fmtIn(d.h)}″`.replace(/(\d) (\d+\/)/g, '$1\u00a0$2');     // a whole number and its fraction never split across lines
 }
 // Organizer By Design: the customer picks the sheet thickness; thin sheet on a tall organizer gets a warning
 let thickAcked = false;                                  // the customer has seen the warning and kept 1/4 in
@@ -1897,6 +1897,7 @@ function setExpanded(on) {
   const btn = $('#expand');
   btn.setAttribute('aria-pressed', String(on));
   btn.querySelector('span').textContent = on ? 'Exit full screen' : 'Expand editor';
+  btn.setAttribute('aria-label', on ? 'Exit full screen' : 'Expand editor');
   closePopover();
   if (typeof EMBED !== 'undefined' && EMBED) window.parent.postMessage({ type: 'drawer-insert-fullscreen', on }, '*');   // the store's pop-up grows too
   refresh();
@@ -2651,7 +2652,7 @@ function phAsk() {
   if (!isEmbed()) { phGo(); return; }
   const d = state.drawer, row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
   $('#ph-confirm-facts').innerHTML = row('Width, side to side', `${fmtIn(d.w)}″`) + row('Length, front to back', `${fmtIn(d.l)}″`) + row('Height, floor to top', `${fmtIn(d.h)}″`) + row('Safety gap, each side', state.gap ? `${fmtIn(state.gap)}″` : 'None');
-  $('#ph-confirm-insert').textContent = `${fmtIn(state.dims.w)}″ × ${fmtIn(state.dims.l)}″ × ${fmtIn(state.dims.h)}″`;
+  $('#ph-confirm-insert').textContent = `${fmtIn(state.dims.w)}″ × ${fmtIn(state.dims.l)}″ × ${fmtIn(state.dims.h)}″`.replace(/(\d) (\d+\/)/g, '$1\u00a0$2');
   phError(''); phStage(4); $('#ph-yes').focus();
 }
 // "Go back and edit": close the window (keeping the chosen photo) and take the customer to the drawer measurements
@@ -3097,6 +3098,7 @@ async function editFromCart(url) {
 }
 
 /* ---------- init ---------- */
+if (matchMedia('(max-width: 700px)').matches) { const h = document.querySelector('details.help[open]'); if (h) h.open = false; }     // on a phone the long how-to starts folded
 if (!restore()) {                                                  // opens ready to work: an 18 x 22 x 3 in drawer
   state.gap = DEFAULT_GAP;
   state.drawer = { w: 144 * EIGHTH, l: 176 * EIGHTH, h: 24 * EIGHTH };
