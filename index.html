@@ -42,6 +42,12 @@
       <button type="button" class="btn primary" id="photo-open">Suggest Layout from Photo</button>
     </section>
 
+    <section class="card" id="resume-card" aria-labelledby="h-resume">
+      <h2 id="h-resume">Pick up where you left off</h2>
+      <p class="note">Keep working on a design from your cart, or open a design file or PDF you saved earlier.</p>
+      <button type="button" class="btn" id="resume-open">Continue a saved design</button>
+    </section>
+
     <section class="card" aria-labelledby="h-size">
       <h2 id="h-size">Drawer interior</h2>
       <p class="note">Measure inside the drawer box, in inches. Select a safety gap. Then, check the final insert dimensions.</p>
@@ -281,6 +287,38 @@
       <div class="ph-dots" id="ph-dots" aria-hidden="true"></div>
       <div class="ph-actions"><button type="button" class="btn" id="ph-back2">Back to the spaces</button></div>
     </div>
+  </div>
+</div>
+
+<!-- Continue a saved design -->
+<div class="modal-backdrop" id="resume-modal" hidden>
+  <div class="modal ph-modal" role="dialog" aria-labelledby="rs-title">
+    <div class="modal-head">
+      <h2 id="rs-title">Continue a design</h2>
+      <button type="button" class="icon-btn" id="rs-close" aria-label="Close">×</button>
+    </div>
+    <div id="rs-cart" hidden>
+      <h3 class="ph-h3">In your cart</h3>
+      <p class="note" id="rs-cart-note"></p>
+      <div class="rs-list" id="rs-cart-list"></div>
+    </div>
+    <h3 class="ph-h3">From a file</h3>
+    <p class="note">Choose the design file (.json) or the PDF you saved from this planner. It replaces what is on the plan now.</p>
+    <div class="ph-drop rs-drop" id="rs-drop">
+      <input type="file" id="rs-file" accept=".json,.pdf,application/json,application/pdf" aria-label="Choose a saved design file or PDF">
+      <div class="ph-hint"><b>Choose a file</b><span>Tap to choose, or drop a .json or .pdf file here.</span></div>
+    </div>
+    <p class="ph-err" id="rs-err" role="alert" hidden></p>
+    <h3 class="ph-h3">Save this design</h3>
+    <p class="note">Download a copy of the design you are working on, so you can pick it up again later.</p>
+    <div class="ph-actions rs-save"><button type="button" class="btn" id="rs-pdf">Download PDF</button><button type="button" class="btn" id="rs-json">Download design file</button></div>
+  </div>
+</div>
+<div class="confirm-ov" id="rs-confirm" hidden>
+  <div class="ov-card" role="alertdialog" aria-labelledby="rs-ctitle">
+    <div class="ov-title" id="rs-ctitle">Replace your current layout?</div>
+    <div class="ov-sub">Opening this design replaces the layout on the plan now, and that cannot be undone.</div>
+    <div class="ask-buttons"><button type="button" class="btn primary" id="rs-yes">Replace it</button><button type="button" class="btn" id="rs-keep">Keep what I have</button></div>
   </div>
 </div>
 

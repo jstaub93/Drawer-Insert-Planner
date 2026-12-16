@@ -457,3 +457,12 @@ body.embed #finish { width: auto; margin: 0; padding: 13px 24px; font-size: 16px
   .ph-modal { padding: 14px 14px 16px; }
   .ph-modal .modal-head h2 { font-size: 20px; }
 }
+
+/* continuing a saved design */
+.rs-list { display: grid; gap: 8px; margin: 6px 0 12px; }
+.rs-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; }
+.rs-item div { display: grid; gap: 2px; min-width: 0; } .rs-item b { overflow-wrap: anywhere; } .rs-item span { font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.rs-item .btn { flex: none; }
+.rs-drop { min-height: 110px; }
+.rs-save { position: static; padding-top: 0; }
+#resume-card .btn { width: 100%; }

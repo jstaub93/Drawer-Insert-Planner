@@ -2082,6 +2082,11 @@ async function drawingPNG() {
   return new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('png'))), 'image/png'));
 }
 
+// Everything needed to open the design again exactly as it was (the plan data and the PDF both carry it)
+const PRODUCT = OBD ? 'obd' : 'stauber';
+function plannerState() {
+  return { v: 1, product: PRODUCT, drawer: { ...state.drawer }, gap: state.gap, label: state.label, decimal: state.decimal, thick: state.thick, segs: state.segs, eq: state.eq, fix: state.fix, names: state.names };
+}
 function designData() {
   const { W, L, H, partH } = drawerSize();
   const lay = currentLayout(), { cells, divs } = lay, byKey = nameLookup();
@@ -2099,6 +2104,7 @@ function designData() {
       ...(c.poly && !c.cut ? { shape: 'polygon', note: 'Not a rectangle: width and length are the overall size; outline_in is its outline, corner to corner', outline_in: c.poly.map(([qx, qy]) => [r(qx), r(qy)]) } : {}),
       ...(c.cut ? { shape: 'L', legs_in: (() => { const ms = faceMeasures(c, currentLayout().lines, currentLayout().R); return { upright_width: r(ms[0].value), flat_depth: r(ms[1].value) }; })(), note: 'L-shaped: width and length are the overall size; legs_in are how wide its upright leg is and how deep its flat leg is; the pocket cut out of it is cutout_in', cutout_in: { x: r(c.cut.x), y: r(c.cut.y), width: r(c.cut.w), length: r(c.cut.h) } } : {}),
     })),
+    planner_state: plannerState(),                               // lets the planner open this design again (also inside the PDF)
     price_estimate: {
       drawer: r(priceBreakdown().drawer), dividers: r(priceBreakdown().dividerCost), total: r(priceBreakdown().total),
     },
@@ -2293,7 +2299,7 @@ function pdfSheetPages(sections, subtitle) {
 }
 
 // Assemble the PDF file: pages are operator strings; returns bytes.
-function pdfFile(pages, title) {
+function pdfFile(pages, title, data) {
   const objs = [];
   objs[1] = '<< /Type /Catalog /Pages 2 0 R >>';
   objs[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
@@ -2308,7 +2314,7 @@ function pdfFile(pages, title) {
   }
   objs[2] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${pages.length} >>`;
   const infoId = next++;
-  objs[infoId] = `<< /Title (${pdfStr(title)}) /Producer (${pdfStr(BRAND)}) >>`;
+  objs[infoId] = `<< /Title (${pdfStr(title)}) /Producer (${pdfStr(BRAND)})${data ? ` /PlannerData <${data}>` : ''} >>`;
   let out = '%PDF-1.4\n%âãÏÓ\n';
   const offsets = [];
   for (let id = 1; id < next; id++) { offsets[id] = out.length; out += `${id} 0 obj\n${objs[id]}\nendobj\n`; }
@@ -2330,7 +2336,8 @@ function makePlanPdf() {
     const y = PDF_H - 22;
     return `BT /F1 8 Tf ${pdfRGB('#777')} rg 1 0 0 1 ${PDF_MARGIN} ${y} Tm (${pdfStr(label)}) Tj ET\nBT /F1 8 Tf ${pdfRGB('#777')} rg 1 0 0 1 ${pdfNum(PDF_W - PDF_MARGIN - pdfWidth(right, 8, false))} ${y} Tm (${pdfStr(right)}) Tj ET`;
   };
-  return pdfFile(pages.map((ops, i) => ops + '\n' + footer(i + 1, pages.length)), 'Drawer insert plan');
+  const hex = [...new TextEncoder().encode(JSON.stringify(plannerState()))].map(b => b.toString(16).padStart(2, '0')).join('');
+  return pdfFile(pages.map((ops, i) => ops + '\n' + footer(i + 1, pages.length)), 'Drawer insert plan', hex.length < 30000 ? hex : '');      // the design is kept in the PDF's own information, out of sight
 }
 
 let downloadsCap;
@@ -2893,6 +2900,181 @@ function updatePhotoBanner() {
   on('#ph-build', 'click', phBuild);
   on('#photo-modal', 'click', e => { if (e.target.id === 'photo-modal' && $('#ph-s1').hidden === false) closePhoto(); });
   on('#photo-measured', 'click', () => { state.photo = false; persist(); refresh(); });
+}
+
+/* ---------- continuing a saved design ----------
+ * A design can be opened again from the plan data file (.json), from the PDF the planner made (the design is kept inside it), or from a
+ * design attached to a cart item (the order form tells the planner where the plan data file is). The plan data and PDF carry
+ * `planner_state`; a file from before that existed is rebuilt from its dividers instead (the same layout, without any equal-size
+ * links or set sizes). Nothing in a file is trusted: it is checked, and if anything is wrong the planner is left as it was. */
+const designProblem = msg => Object.assign(new Error(msg), { design: true });
+const isNum = v => typeof v === 'number' && Number.isFinite(v);
+function stateFromPdf(bytes) {
+  const m = /\/PlannerData\s*<([0-9A-Fa-f\s]+)>/.exec(new TextDecoder('latin1').decode(bytes));
+  if (!m) return null;
+  const hex = m[1].replace(/\s+/g, '');
+  if (hex.length % 2) return null;
+  const arr = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < arr.length; i++) arr[i] = parseInt(hex.substr(i * 2, 2), 16);
+  try { return JSON.parse(new TextDecoder().decode(arr)); } catch (e) { return null; }
+}
+// Read a design file: { planner_state } or the plan data itself
+async function readDesignFile(file) {
+  if (file.size > 5 * 1024 * 1024) throw designProblem('That file is too large to be a saved design.');
+  const buf = new Uint8Array(await file.arrayBuffer());
+  if (String.fromCharCode(...buf.slice(0, 5)) === '%PDF-') {
+    const ps = stateFromPdf(buf);
+    if (!ps) throw designProblem('That PDF does not have a saved design inside it. Please use a PDF downloaded from this planner, or the design file (.json).');
+    return { planner_state: ps };
+  }
+  try { return JSON.parse(new TextDecoder().decode(buf)); } catch (e) { throw designProblem('That file could not be read. Please choose a design file (.json) or a PDF from this planner.'); }
+}
+const whole = (v, lo, hi) => isNum(v) && v >= lo && v <= hi;
+// The planner's own record of a design (planner_state), checked and put in place; false if the file has none
+function applyPlannerState(ps) {
+  if (!ps || ps.v !== 1) return false;
+  if (ps.product !== PRODUCT) throw designProblem('That design was made for a different product, so it cannot be opened here.');
+  const d = ps.drawer;
+  if (!d || !whole(d.w, 0, 60 * IN) || !whole(d.l, 0, 60 * IN) || !whole(d.h, 0, 20 * IN) || !whole(ps.gap, 0, GAP_MAX)) throw designProblem('That design file is not complete.');
+  if (!Array.isArray(ps.segs) || ps.segs.length > 200) throw designProblem('That design file is not complete.');
+  const end = e => e && (e.r === null || Number.isInteger(e.r)) && (e.e === 0 || e.e === 1);
+  const ids = new Set(ps.segs.map(g => g && g.id));
+  if (!ps.segs.every(g => g && Number.isInteger(g.id) && (g.axis === 'v' || g.axis === 'h') && whole(g.u, -1e-9, 1 + 1e-9) && end(g.a) && end(g.b) && (g.a.r === null || ids.has(g.a.r)) && (g.b.r === null || ids.has(g.b.r)))) throw designProblem('That design file is not complete.');
+  state.drawer = { w: d.w, l: d.l, h: d.h }; state.gap = ps.gap;
+  state.label = cleanLabel(ps.label); state.thick = OBD && (ps.thick === 0.25 || ps.thick === 0.375) ? ps.thick : null;
+  state.decimal = !!ps.decimal || [d.w, d.l, d.h].some(v => v % EIGHTH !== 0) || !GAPS.includes(ps.gap);
+  state.segs = ps.segs.map(g => ({ id: g.id, axis: g.axis, u: g.u, a: { r: g.a.r, e: g.a.e }, b: { r: g.b.r, e: g.b.e } }));
+  healEnds(state.segs);
+  state.eq = Array.isArray(ps.eq) ? ps.eq.filter(x => x && typeof x === 'object') : [];
+  state.fix = Array.isArray(ps.fix) ? ps.fix.filter(x => x && typeof x === 'object') : [];
+  state.names = Array.isArray(ps.names) ? ps.names.filter(n => n && typeof n.name === 'string').map(n => ({ ...n, name: cleanName(n.name) })) : [];
+  syncInsert(); drawerSize();
+  if (!segsValid(state.segs, wholeRect())) throw designProblem('That design cannot be made at its size.');
+  nextId = state.segs.reduce((m, g) => Math.max(m, g.id), 0) + 1;
+  try { reconcileLinks(false); } catch (e) { state.eq = []; state.fix = []; }
+  return true;
+}
+// A design rebuilt from the plan data's dividers (a file made before planner_state existed): the same layout, without links or set sizes
+function applyGeometry(d) {
+  const dr = d.drawer, md = d.metadata, iv = md && md.drawer_interior_in;
+  if (!dr || !md || !iv || !Array.isArray(d.dividers)) return false;
+  if ((dr.exterior_walls !== false) !== !OBD) throw designProblem('That design was made for a different product, so it cannot be opened here.');
+  if (!whole(iv.width, 1, 60) || !whole(iv.length, 1, 60) || !whole(iv.height, 0.25, 20) || !whole(md.safety_gap_in, 0, GAP_MAX / IN)) throw designProblem('That design file is not complete.');
+  if (!OBD && Math.abs(dr.thickness_in - WALL) > 1e-6) throw designProblem('That design was made for a different material, so it cannot be opened here.');
+  state.drawer = { w: Math.round(iv.width * IN), l: Math.round(iv.length * IN), h: Math.round(iv.height * IN) };
+  state.gap = GAPS.find(g => Math.abs(g - md.safety_gap_in * IN) < 1) ?? Math.round(md.safety_gap_in * IN);
+  state.label = cleanLabel(md.drawer_label); state.thick = OBD && (dr.thickness_in === 0.25 || dr.thickness_in === 0.375) ? dr.thickness_in : null;
+  state.decimal = [state.drawer.w, state.drawer.l, state.drawer.h].some(v => v % EIGHTH !== 0) || !GAPS.includes(state.gap);
+  state.eq = []; state.fix = []; state.names = []; state.segs = [];
+  syncInsert(); drawerSize();
+  const R = wholeRect();
+  if (d.dividers.length > 200) throw designProblem('That design file is not complete.');
+  const lines = d.dividers.map(x => {
+    if (!x || !isNum(x.x_in) || !isNum(x.y_in) || !isNum(x.length_in) || x.length_in <= 0) throw designProblem('That design file is not complete.');
+    return x.orientation === 'vertical' ? { axis: 'v', pos: x.x_in, s: x.y_in, e: x.y_in + x.length_in } : { axis: 'h', pos: x.y_in, s: x.x_in, e: x.x_in + x.length_in };
+  });
+  nextId = 1;
+  const plan = lines.length ? (finishLines(R, lines, [], []) || finishLines(R, lines, [], [], true)) : { segs: [], lineage: new Map() };
+  if (!plan) throw designProblem('That design could not be rebuilt at its size.');
+  state.segs = plan.segs;
+  if (!segsValid(state.segs, wholeRect())) throw designProblem('That design cannot be made at its size.');
+  const lay = currentLayout();
+  for (const c of Array.isArray(d.compartments) ? d.compartments : []) {
+    if (!c || typeof c.name !== 'string' || !isNum(c.x_in) || !isNum(c.y_in) || !isNum(c.width_in) || !isNum(c.length_in)) continue;
+    const cx = c.x_in + c.width_in / 2, cy = c.y_in + c.length_in / 2;
+    const face = lay.cells.find(f => faceRects(f).some(r => cx > r.x && cx < r.x + r.w && cy > r.y && cy < r.y + r.h));
+    if (face) setName(face, c.name);
+  }
+  return true;
+}
+// Open a design (the file's contents) in the planner. Throws a problem with a message that can be shown, leaving everything as it was.
+function loadDesign(obj) {
+  if (!obj || typeof obj !== 'object') throw designProblem('That file could not be read.');
+  const backup = { drawer: { ...state.drawer }, dims: { ...state.dims }, gap: state.gap, label: state.label, decimal: state.decimal, thick: state.thick, segs: state.segs, eq: state.eq, fix: state.fix, names: state.names, photo: state.photo, suggested: state.suggested };
+  const oldNext = nextId;
+  try {
+    const raw = obj.planner_state || (obj.v === 1 && obj.segs ? obj : null);
+    let ok = false;
+    if (raw) { try { ok = applyPlannerState(raw); } catch (e) { if (!obj.dividers || e.message.includes('different product')) throw e; ok = false; } }
+    if (!ok) ok = applyGeometry(obj);
+    if (!ok) throw designProblem('That is not a design file from this planner.');
+    state.photo = false; state.suggested = false;
+    pendingNum = null; closePopover(); resetHistory(); persist(); showSizes(); refresh();
+  } catch (e) {
+    Object.assign(state, backup); nextId = oldNext; drawerSize();
+    if (e && e.design) throw e;
+    throw designProblem('That design could not be opened.');
+  }
+}
+const rs = { cart: null, from: null };
+function rsError(msg) { const e = $('#rs-err'); e.textContent = msg || ''; e.hidden = !msg; }
+function rsOpen() { rsError(''); $('#resume-modal').hidden = false; $('#rs-close').focus(); rsRenderCart(); if (isEmbed()) window.parent.postMessage({ type: 'drawer-insert-need-cart' }, '*'); }
+function rsClose() { $('#resume-modal').hidden = true; }
+// Replace what is on the plan: ask first when there is something there
+function rsReplace(open, source) {
+  const go = () => {
+    try { open(); } catch (e) { rsError(e && e.design ? e.message : 'That design could not be opened.'); return; }
+    rs.from = source || null; rsClose();
+    showNote(source ? 'Your design is open. When you add it to your cart, remove the earlier copy from your cart so you only have the new one.' : 'Your design is open.', 'info', source ? 12000 : 6000);
+  };
+  if (!state.segs.length) { go(); return; }
+  const ov = $('#rs-confirm'); ov.hidden = false; $('#rs-keep').focus();
+  $('#rs-yes').onclick = () => { ov.hidden = true; go(); };
+  $('#rs-keep').onclick = () => { ov.hidden = true; };
+}
+async function rsFromFile(file) {
+  rsError('');
+  if (!file) return;
+  let obj;
+  try { obj = await readDesignFile(file); } catch (e) { rsError(e && e.design ? e.message : 'That file could not be read.'); return; }
+  rsReplace(() => loadDesign(obj), null);
+}
+const okDesignUrl = u => { try { const x = new URL(u); return (x.protocol === 'https:' || (x.protocol === 'http:' && x.hostname === 'localhost')) && /\.json$/i.test(x.pathname); } catch (e) { return false; } };
+async function rsFromCart(item) {
+  rsError('');
+  if (!okDesignUrl(item.json)) { rsError('That design could not be opened.'); return; }
+  let obj;
+  try {
+    const res = await fetch(item.json, { credentials: 'omit' });
+    if (!res.ok) throw new Error('http');
+    const text = await res.text();
+    if (text.length > 5 * 1024 * 1024) throw new Error('size');
+    obj = JSON.parse(text);
+  } catch (e) { rsError('That design could not be fetched. Open the design file or PDF you saved from it instead.'); return; }
+  rsReplace(() => loadDesign(obj), item);
+}
+function rsRenderCart() {
+  const box = $('#rs-cart'), list = $('#rs-cart-list');
+  box.hidden = !isEmbed();
+  if (!isEmbed()) return;
+  list.innerHTML = '';
+  if (rs.cart === null) { $('#rs-cart-note').textContent = 'Looking in your cart…'; return; }
+  $('#rs-cart-note').textContent = rs.cart.length ? 'Pick one to keep working on it.' : 'There are no designs from this planner in your cart.';
+  rs.cart.forEach(it => {
+    const row = document.createElement('div'); row.className = 'rs-item';
+    row.innerHTML = `<div><b>${esc(it.label || 'Custom layout')}</b><span>${esc([it.size, it.price].filter(Boolean).join(' · '))}</span></div><button type="button" class="btn">Continue</button>`;
+    row.querySelector('button').addEventListener('click', () => rsFromCart(it));
+    list.appendChild(row);
+  });
+}
+// What the order form tells the planner about the designs in the cart: [{ label, size, price, json }]
+function rsSetCart(items) {
+  const clean = t => String(t == null ? '' : t).replace(/[^\x20-\x7E]/g, '').slice(0, 80);
+  rs.cart = (Array.isArray(items) ? items : []).slice(0, 20).filter(it => it && okDesignUrl(it.json)).map(it => ({ label: clean(it.label), size: clean(it.size), price: clean(it.price), json: String(it.json).slice(0, 600) }));
+  if (!$('#resume-modal').hidden) rsRenderCart();
+}
+{
+  on('#resume-open', 'click', rsOpen);
+  on('#rs-close', 'click', rsClose);
+  on('#rs-file', 'change', e => { rsFromFile(e.target.files[0]); e.target.value = ''; });
+  on('#rs-pdf', 'click', e => saveFile('Layout_Drawing.pdf', makePlanPdf(), e.currentTarget));
+  on('#rs-json', 'click', e => saveFile('Layout_Design.json', jsonText(), e.currentTarget));
+  on('#resume-modal', 'click', e => { if (e.target.id === 'resume-modal') rsClose(); });
+  const drop = $('#rs-drop');
+  ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => rsFromFile(e.dataTransfer.files[0]));
+  window.addEventListener('message', e => { if (e.source === window.parent && e.data && e.data.type === 'drawer-insert-cart') rsSetCart(e.data.designs); });
 }
 
 /* ---------- init ---------- */
