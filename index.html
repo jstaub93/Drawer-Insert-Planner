@@ -48,7 +48,61 @@
       <button type="button" class="btn" id="resume-open">Continue a saved design</button>
     </details>
 
-    <section class="card" aria-labelledby="h-size">
+    <section class="card fit-card" id="fit-card" aria-labelledby="h-fit" hidden>
+      <h2 id="h-fit">Drawer size and fit</h2>
+      <p class="fit-intro"><strong>Measure the inside of your drawer and enter those numbers.</strong> Don’t subtract anything. We’ll make it a little smaller so it drops in easily, and show you the final size.</p>
+      <div class="fit-field" data-dim="w">
+        <label class="fit-label" for="fit-w">Drawer width (inside)</label>
+        <div class="fit-inputs">
+          <input class="fit-whole" id="fit-w" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="fit-w-hint">
+          <select class="fit-frac" aria-label="Width fraction of an inch"></select>
+          <span class="fit-unit">in</span>
+        </div>
+        <p class="fit-hint" id="fit-w-hint">Left to right. Whole inches in the box, fraction in the dropdown, or type a decimal like 15.125.</p>
+      </div>
+      <div class="fit-field" data-dim="l">
+        <label class="fit-label" for="fit-l">Drawer length (inside)</label>
+        <div class="fit-inputs">
+          <input class="fit-whole" id="fit-l" type="text" inputmode="decimal" autocomplete="off" spellcheck="false">
+          <select class="fit-frac" aria-label="Length fraction of an inch"></select>
+          <span class="fit-unit">in</span>
+        </div>
+        <p class="fit-hint">Front to back.</p>
+      </div>
+      <div class="fit-field" data-dim="h">
+        <label class="fit-label" for="fit-h">Organizer height</label>
+        <div class="fit-inputs">
+          <input class="fit-whole" id="fit-h" type="text" inputmode="decimal" autocomplete="off" spellcheck="false">
+          <select class="fit-frac" aria-label="Height fraction of an inch"></select>
+          <span class="fit-unit">in</span>
+        </div>
+        <p class="fit-hint">As tall as your items need, and lower than the inside height of your drawer.</p>
+      </div>
+      <div class="fit-field">
+        <span class="fit-label">Fit</span>
+        <div class="fit-summary">
+          <span class="fit-summary-text" id="fit-summary"></span>
+          <button type="button" class="fit-change" id="fit-toggle" aria-expanded="false" aria-controls="fit-options">Change ▾</button>
+        </div>
+        <div class="fit-options" id="fit-options" role="radiogroup" aria-label="Fit" hidden>
+          <label class="fit-opt"><input type="radio" name="fit" value="standard" checked><span><strong>Standard (recommended)</strong><br><span>1/4″ smaller than your drawer, about 1/8″ of room on each side</span></span></label>
+          <label class="fit-opt"><input type="radio" name="fit" value="snug"><span><strong>Snug</strong><br><span>1/8″ smaller, about 1/16″ on each side</span></span></label>
+          <label class="fit-opt"><input type="radio" name="fit" value="extra"><span><strong>Extra room</strong><br><span>1/2″ smaller, for screw heads, slide hardware or drawers that aren’t square</span></span></label>
+          <label class="fit-opt"><input type="radio" name="fit" value="custom"><span><strong>Custom</strong><br><span>Make it <select id="fit-custom" aria-label="How much smaller"></select> smaller than my drawer</span></span></label>
+          <label class="fit-opt"><input type="radio" name="fit" value="exact"><span><strong>Exact size</strong><br><span>I’ve already allowed for clearance</span></span></label>
+        </div>
+        <p class="fit-msg fit-warn" id="fit-warn" hidden>Very tight fit. Measure at the front, middle and back of the drawer and use the smallest number.</p>
+      </div>
+      <div class="fit-result" aria-live="polite">
+        <div class="fit-result-k">Your organizer will be</div>
+        <div class="fit-result-v" id="fit-final">–</div>
+        <div class="fit-result-s" id="fit-from"></div>
+      </div>
+      <p class="fit-msg fit-err" id="fit-error" role="alert" hidden></p>
+      <button type="button" class="link-btn" id="fit-unit-toggle" aria-pressed="false">Show plan sizes as decimals</button>
+    </section>
+
+    <section class="card" id="size-card" aria-labelledby="h-size">
       <h2 id="h-size">Drawer interior</h2>
       <p class="note">Measure inside the drawer box, in inches. Select a safety gap. Then, check the final insert dimensions.</p>
       <button type="button" class="link-btn" id="unit-toggle" aria-pressed="false">Switch to decimals</button>
