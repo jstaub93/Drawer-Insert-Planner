@@ -1911,7 +1911,6 @@ function showFit() {                                    // the fit card and the 
   $('#fit-warn').hidden = !(fitMode === 'custom' && total < EIGHTH - 1e-6);
   $('#fit-error').textContent = fitErr; $('#fit-error').hidden = !fitErr;
   $('#fit-final').textContent = fitErr ? '–' : `${fmtFit(state.dims.w)} W × ${fmtFit(state.dims.l)} L × ${fmtFit(state.dims.h)} H`;
-  $('#fit-from').textContent = fitErr ? '' : `From your drawer: ${fmtFit(state.drawer.w)} × ${fmtFit(state.drawer.l)}`;
   $('#fit-unit-toggle').textContent = state.decimal ? 'Show plan sizes as fractions' : 'Show plan sizes as decimals';
   $('#fit-unit-toggle').setAttribute('aria-pressed', String(state.decimal));
   $('#drawer-label').value = state.label;

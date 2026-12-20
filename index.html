@@ -50,15 +50,13 @@
 
     <section class="card fit-card" id="fit-card" aria-labelledby="h-fit" hidden>
       <h2 id="h-fit">Drawer size and fit</h2>
-      <p class="fit-intro"><strong>Measure the inside of your drawer and enter those numbers.</strong> Don’t subtract anything. We’ll make it a little smaller so it drops in easily, and show you the final size.</p>
       <div class="fit-field" data-dim="w">
         <label class="fit-label" for="fit-w">Drawer width (inside)</label>
         <div class="fit-inputs">
-          <input class="fit-whole" id="fit-w" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="fit-w-hint">
+          <input class="fit-whole" id="fit-w" type="text" inputmode="decimal" autocomplete="off" spellcheck="false">
           <select class="fit-frac" aria-label="Width fraction of an inch"></select>
           <span class="fit-unit">in</span>
         </div>
-        <p class="fit-hint" id="fit-w-hint">Left to right. Whole inches in the box, fraction in the dropdown, or type a decimal like 15.125.</p>
       </div>
       <div class="fit-field" data-dim="l">
         <label class="fit-label" for="fit-l">Drawer length (inside)</label>
@@ -67,7 +65,6 @@
           <select class="fit-frac" aria-label="Length fraction of an inch"></select>
           <span class="fit-unit">in</span>
         </div>
-        <p class="fit-hint">Front to back.</p>
       </div>
       <div class="fit-field" data-dim="h">
         <label class="fit-label" for="fit-h">Organizer height</label>
@@ -96,7 +93,6 @@
       <div class="fit-result" aria-live="polite">
         <div class="fit-result-k">Your organizer will be</div>
         <div class="fit-result-v" id="fit-final">–</div>
-        <div class="fit-result-s" id="fit-from"></div>
       </div>
       <p class="fit-msg fit-err" id="fit-error" role="alert" hidden></p>
       <button type="button" class="link-btn" id="fit-unit-toggle" aria-pressed="false">Show plan sizes as decimals</button>
