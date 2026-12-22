@@ -50,6 +50,7 @@ const state = {
   suggested: false,               // the layout was suggested from a photo
   photo: false,                   // the layout was suggested from a photo and the drawer size has not been confirmed as measured
 };
+let sizeMissing = false;                  // Organizer By Design starts with no drawer size: the customer enters it before anything else
 const hist = { stack: [], i: -1 };
 
 // The drawer label: a few words in plain printable characters (the PDF's built-in font has no others).
@@ -631,7 +632,7 @@ function loadSnapshot(text) {
   state.names = s.names || [];
 }
 function persist() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ u: IN, decimal: state.decimal, dims: state.dims, drawer: state.drawer, gap: state.gap, label: state.label, thick: state.thick, walls: state.walls, segs: state.segs, eq: state.eq, fix: state.fix, names: state.names, photo: state.photo, suggested: state.suggested })); } catch (e) { /* storage unavailable */ }
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ u: IN, decimal: state.decimal, dims: state.dims, drawer: state.drawer, gap: state.gap, label: state.label, thick: state.thick, walls: state.walls, sized: !sizeMissing, segs: state.segs, eq: state.eq, fix: state.fix, names: state.names, photo: state.photo, suggested: state.suggested })); } catch (e) { /* storage unavailable */ }
 }
 // A divider's start rests on the far face of the divider before it and its finish on the near face of the one after it. Layouts saved
 // before that was always so can have an end on the wrong face (so the divider ran through the one it meets): put it right.
@@ -653,6 +654,7 @@ function restore() {
       const { W, L } = drawerSize();
       state.thick = OBD && (saved.thick === 0.25 || saved.thick === 0.375) ? saved.thick : null;
       state.walls = OBD && saved.walls === true;
+      sizeMissing = OBD && saved.sized === false;
       state.fix = []; state.names = []; state.photo = !!saved.photo; state.suggested = !!saved.suggested;
       if (Array.isArray(saved.segs)) { healEnds(saved.segs); state.segs = saved.segs; state.eq = Array.isArray(saved.eq) ? saved.eq : []; state.fix = Array.isArray(saved.fix) ? saved.fix : []; state.names = Array.isArray(saved.names) ? saved.names.filter(n => n && typeof n.name === 'string').map(n => ({ ...n, name: cleanName(n.name) })) : []; }
       else if (saved.root && saved.root.free && Array.isArray(saved.root.free.segs)) { state.segs = saved.root.free.segs; state.eq = []; }
@@ -1752,6 +1754,13 @@ function refresh() {
   $('#stock-spaces').textContent = String(cells.length);
   $('#stock-dividers').textContent = String(pb.dividers);
   $('#plan-status').textContent = `${fmtIn(state.dims.w)}″ × ${fmtIn(state.dims.l)}″ × ${fmtIn(state.dims.h)}″ · ${cells.length} ${cells.length === 1 ? 'space' : 'spaces'}`;
+  $('#size-gate').hidden = !sizeMissing;
+  if (sizeMissing) {                                  // nothing to show or price until the drawer size is entered
+    for (const id of ['#price-total', '#fb-price']) $(id).textContent = '–';
+    $('#plan-price').textContent = ''; $('#plan-status').textContent = '';
+    $('#est-note').textContent = 'Enter your drawer size to see a price.';
+    $('#open-review').disabled = true; $('#dl-pdf').disabled = true; $('#expand').disabled = true;
+  } else { $('#dl-pdf').disabled = false; $('#expand').disabled = false; }
   renderDrawer(canvas, { interactive: true });
   updateNote();
   updatePhotoBanner();
@@ -1931,7 +1940,8 @@ function showFit() {                                    // the fit card and the 
   $('#fit-card').hidden = false; $('#size-card').hidden = true;
   if (!fitTyping) {                                     // the sizes came from somewhere else (a saved design, a photo): show them
     fitErr = '';
-    writeFitDim('w', state.drawer.w); writeFitDim('l', state.drawer.l); writeFitDim('h', state.dims.h);
+    if (sizeMissing) for (const k of ['w', 'l', 'h']) { const box = document.querySelector(`#fit-card [data-dim="${k}"]`); box.querySelector('.fit-whole').value = ''; const sel = box.querySelector('.fit-frac'); sel.value = '0'; sel.disabled = false; }
+    else { writeFitDim('w', state.drawer.w); writeFitDim('l', state.drawer.l); writeFitDim('h', state.dims.h); }
     fitMode = fitModeFromGap(state.gap);
     if (fitMode === 'custom') $('#fit-custom').value = String(Math.min(16, Math.max(0, Math.round((2 * state.gap) / SIXTEENTH))));
     document.querySelector(`input[name="fit"][value="${fitMode}"]`).checked = true;
@@ -1941,7 +1951,7 @@ function showFit() {                                    // the fit card and the 
   $('#fit-summary').innerHTML = `<strong>${name}</strong> <span>– ${desc}</span>`;
   $('#fit-warn').hidden = !(fitMode === 'custom' && total < EIGHTH - 1e-6);
   $('#fit-error').textContent = fitErr; $('#fit-error').hidden = !fitErr;
-  $('#fit-final').textContent = fitErr ? '–' : `${fmtFit(state.dims.w)} W × ${fmtFit(state.dims.l)} L × ${fmtFit(state.dims.h)} H`;
+  $('#fit-final').textContent = fitErr || sizeMissing ? '–' : `${fmtFit(state.dims.w)} W × ${fmtFit(state.dims.l)} L × ${fmtFit(state.dims.h)} H`;
   $('#fit-unit-toggle').textContent = state.decimal ? 'Show plan sizes as fractions' : 'Show plan sizes as decimals';
   $('#fit-unit-toggle').setAttribute('aria-pressed', String(state.decimal));
   $('#drawer-label').value = state.label;
@@ -1951,13 +1961,14 @@ function fitApply() {                                   // read the boxes: apply
   const w = readFitDim('w'), l = readFitDim('l'), h = readFitDim('h'), gap = fitGap(), g = gap / IN;
   const minH = OBD ? 1.25 : 0.5;
   let err = '';
-  if (w === null || l === null || h === null) err = 'Enter your drawer width, length and the organizer height.';
+  if (w === null || l === null || h === null) err = sizeMissing ? '' : 'Enter your drawer width, length and the organizer height.';     // at the start the empty boxes are not an error
   else if (isNaN(w) || isNaN(l) || isNaN(h)) err = 'Please enter numbers only, for example 15 with 1/8 picked from the dropdown, or 15.125.';
   else if (w - 2 * g < 5 - 1e-9 || w - 2 * g > 47 + 1e-9) err = `With this fit the organizer width would be ${fmtFit((w - 2 * g) * IN)}. It needs to be between 5″ and 47″.`;
   else if (l - 2 * g < 5 - 1e-9 || l - 2 * g > 47 + 1e-9) err = `With this fit the organizer length would be ${fmtFit((l - 2 * g) * IN)}. It needs to be between 5″ and 47″.`;
   else if (h < minH - 1e-9 || h > 15 + 1e-9) err = `The organizer height needs to be between ${fmtFit(minH * IN)} and 15″.`;
   fitErr = err;
-  if (err) { fitTyping = true; try { showFit(); } finally { fitTyping = false; } return; }
+  if (err || w === null || l === null || h === null) { fitTyping = true; try { showFit(); } finally { fitTyping = false; } return; }
+  sizeMissing = false;
   state.gap = gap;
   state.drawer = { w: Math.round(w * IN), l: Math.round(l * IN), h: Math.round(h * IN) + gap };
   fitTyping = true;
@@ -2801,6 +2812,7 @@ function phEditSizes() {
 }
 function phError(msg) { const e = $('#ph-err'); e.textContent = msg || ''; e.hidden = !msg; }
 function openPhoto() {
+  if (sizeMissing) { showNote('Enter your drawer size first, so the layout can be made to fit.', 'warn', 5000); $('#fit-w').scrollIntoView({ block: 'center' }); $('#fit-w').focus(); return; }
   const keep = phs.keep && phs.file; phs.keep = false;           // came back from editing the measurements: the photo is still chosen
   phs.groups = [];
   if (!keep) {
@@ -3138,10 +3150,10 @@ function loadDesign(obj) {
     if (raw) { try { ok = applyPlannerState(raw); } catch (e) { if (!obj.dividers || e.message.includes('different product')) throw e; ok = false; } }
     if (!ok) ok = applyGeometry(obj);
     if (!ok) throw designProblem('That is not a design file from this planner.');
-    state.photo = false; state.suggested = false;
+    state.photo = false; state.suggested = false; sizeMissing = false;
     pendingNum = null; closePopover(); resetHistory(); persist(); showSizes(); refresh();
   } catch (e) {
-    Object.assign(state, backup); nextId = oldNext; drawerSize();
+    Object.assign(state, backup); nextId = oldNext; drawerSize();     // (sizeMissing is only cleared on success)
     if (e && e.design) throw e;
     throw designProblem('That design could not be opened.');
   }
@@ -3242,6 +3254,7 @@ if (!restore()) {                                                  // opens read
   state.gap = DEFAULT_GAP;
   state.drawer = { w: 144 * EIGHTH, l: 176 * EIGHTH, h: 24 * EIGHTH + (OBD ? state.gap : 0) };     // OBD: the organizer is 3 in tall (its height is entered as it is, not as the drawer's)
   syncInsert();
+  sizeMissing = OBD;                                              // OBD: the boxes start empty
 }
 resetHistory();
 showSizes();
@@ -3260,7 +3273,7 @@ if (EMBED) {
     const w = size(m.dims.width, 5 * IN, 47 * IN), l = size(m.dims.length, 5 * IN, 47 * IN), h = size(m.dims.height, IN / 2, 15 * IN);
     if (![w, l, h].every(Number.isFinite)) return;
     state.drawer = { w: w + 2 * state.gap, l: l + 2 * state.gap, h: h + state.gap };
-    state.photo = false;                                                          // the order form's size is the customer's own, not a photo estimate
+    state.photo = false; sizeMissing = false;                                       // the order form's size is the customer's own, not a photo estimate
     if (!OBD && [w, l, h].some(v => v % EIGHTH !== 0)) state.decimal = true;           // a size that is not a whole 1/8 in needs decimal input
     sizesChanged();
   });
@@ -3297,6 +3310,7 @@ if (EMBED) {
   on('#thick-use', 'click', () => { thickAsk.hidden = true; chooseThick(0.375); });
   on('#thick-keep', 'click', () => { thickAsk.hidden = true; thickAcked = true; $('#finish').click(); });
   on('#finish', 'click', () => {
+    if (sizeMissing) { showNote('Enter your drawer size first.', 'warn', 5000); $('#fit-w').scrollIntoView({ block: 'center' }); $('#fit-w').focus(); return; }
     if (OBD && fitErr) { showNote(fitErr, 'warn', 7000); $('#fit-w').scrollIntoView({ block: 'center' }); return; }       // the boxes hold a size that cannot be built: do not send the earlier one
     if (state.photo) { measureAsk.hidden = false; $('#meas-back').focus(); return; }
     if (thinAndTall() && !thickAcked) { thickAsk.hidden = false; $('#thick-use').focus(); return; }
