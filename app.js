@@ -14,7 +14,8 @@
 const MM_PER_IN = 25.4;           // only used to size the printed drawing in millimetres
 const OBD = new URLSearchParams(location.search).get('theme') === 'obd';      // Organizer By Design: its own sheet thickness, price and weight (see priceFor)
 let WALL = 0.17;                  // sheet thickness: outer wall and divider thickness (in); set from the insert height by drawerSize()
-const rim = () => (OBD ? 0 : WALL);      // the border around the spaces: the outer walls (Stauber). Organizer By Design inserts are a base with dividers on it, no outer walls
+const wallsOn = () => OBD && !!state.walls;
+const rim = () => (OBD && !state.walls ? 0 : WALL);      // the border around the spaces: the outer walls (always on a Stauber insert). Organizer By Design inserts are a base with dividers on it, unless the customer adds exterior walls
 const wallFor = H => (OBD ? state.thick || (H > 3 + 1e-9 ? 0.375 : 0.25) : 0.17);       // OBD builds in 1/4 in sheet, or 3/8 in: 3/8 above 3 in tall unless the customer chose
 const MIN_CELL = OBD ? 0.5 : 1 / 16;   // smallest compartment edge (in), wall to wall: Organizer By Design needs 1/2 in; otherwise no real limit, just enough that two dividers never sit on top of each other
 const MIN_TEXT = OBD ? '1/2″' : '1/16″';
@@ -37,6 +38,7 @@ let nextId = 1;
 const state = {
   dims: null,                     // the insert: { w, l, h } in ten-thousandths of an inch (the drawer interior less the safety gap)
   drawer: null,                   // the drawer interior as measured: { w, l, h } in ten-thousandths of an inch
+  walls: false,                   // Organizer By Design: exterior walls around the perimeter (an option; hardware extra)
   thick: null,                    // Organizer By Design: the sheet thickness the customer chose (0.25 or 0.375 in), or null to follow the height
   label: '',                      // the customer's drawer label (a few words, printed at the top of the PDF)
   gap: 0,                         // safety gap (same unit), off each side of the width and length and once off the height
@@ -579,10 +581,12 @@ function physicalDividers(divs) {
 const SHIP = { acrylic: 1.18 * 16.387064 / 453.59237, honeycomb: 6 / (48 * 96), allowance: 2, safety: 1.10, divisor: 139 };
 // Organizer By Design: its own price formula, the same as its other products (29.83 + 0.4 x thickness x (base + divider area)) with
 // a further 19.83 and 15% on top for a custom layout, and its weight formula. The area of dividers uses their full height.
-const OBD_PRICE = { base: 29.83, extra: 19.83, rate: 0.4, markup: 1.15, raise: 1.15 };       // markup: the custom-layout 15%; raise: a further 15% on the whole price (Dec 2026)
-const obdArea = (W, L, H, DA) => { const part = H - wallFor(H); return W * L + (part > 0 ? DA * H / part : 0); };
-function shippingFor(W, L, H, N, DA) {
-  if (OBD) { const w = Math.round(1.2 * 0.038 * wallFor(H) * obdArea(W, L, H, DA) * 100) / 100; return { obd: true, actual: w, dimensional: 0, boxDims: [], billable: w }; }
+const OBD_PRICE = { base: 29.83, extra: 19.83, rate: 0.4, markup: 1.15, raise: 1.15, hardware: 15 };       // markup: the custom-layout 15%; raise: a further 15% on the whole price (Dec 2026)
+// Exterior walls are priced like dividers (by area, full height), and the hardware that holds them on is a flat charge.
+const wallsArea = (W, L, H) => 2 * H * (W + L - 2 * WALL);
+const obdArea = (W, L, H, DA, walls = wallsOn()) => { const part = H - wallFor(H); return W * L + (part > 0 ? DA * H / part : 0) + (walls ? wallsArea(W, L, H) : 0); };
+function shippingFor(W, L, H, N, DA, walls = wallsOn()) {
+  if (OBD) { const w = Math.round(1.2 * 0.038 * wallFor(H) * obdArea(W, L, H, DA, walls) * 100) / 100; return { obd: true, actual: w, dimensional: 0, boxDims: [], billable: w }; }
   const h = H - WALL;
   const area = W * L + 2 * h * (L + W - 2 * WALL) + DA;                       // every part that gets cut
   const acrylic = area * WALL * SHIP.acrylic;
@@ -593,8 +597,8 @@ function shippingFor(W, L, H, N, DA) {
   const dimensional = round(a) * round(b) * round(c) / SHIP.divisor;
   return { acrylic, box, actual, dimensional, boxDims: [round(a), round(b), round(c)], billable: Math.max(1, Math.ceil(Math.max(actual, dimensional) - 1e-9)) };
 }
-function priceFor(W, L, H, N, DA) {
-  if (OBD) return (OBD_PRICE.base + OBD_PRICE.extra + OBD_PRICE.rate * wallFor(H) * obdArea(W, L, H, DA)) * OBD_PRICE.markup * OBD_PRICE.raise;
+function priceFor(W, L, H, N, DA, walls = wallsOn()) {
+  if (OBD) return (OBD_PRICE.base + OBD_PRICE.extra + OBD_PRICE.rate * wallFor(H) * obdArea(W, L, H, DA, walls)) * OBD_PRICE.markup * OBD_PRICE.raise + (walls ? OBD_PRICE.hardware : 0);
   const h = H - WALL, S = h > 0 ? DA / h : 0;
   const area = W * L + 2 * h * (L + W - 2 * WALL) + DA;                       // every part that gets cut
   const cut = 6 * (W + L) - 8 * WALL + 8 * h + 2 * S + 2 * N * h;              // laser cutting length
@@ -603,14 +607,17 @@ function priceFor(W, L, H, N, DA) {
   return Math.max(PRICE.minimum, PRICE.k * cost);
 }
 function priceBreakdown() {
-  const zero = { drawer: 0, dividerCost: 0, dividers: 0, dividerArea: 0, total: 0, shipping: { billable: 0 } };
+  const zero = { drawer: 0, wallsCost: 0, walls: false, wallArea: 0, dividerCost: 0, dividers: 0, dividerArea: 0, total: 0, shipping: { billable: 0 } };
   if (!state.dims) return zero;
   const { W, L, H, partH } = drawerSize();
   const divs = physicalDividers(currentLayout().divs);
   const dividerArea = Math.round(divs.reduce((s, d) => s + d.length * partH, 0) * 100) / 100;   // the value the order form receives
-  const total = priceFor(W, L, H, divs.length, dividerArea);
-  const drawer = Math.min(total, priceFor(W, L, H, 0, 0));                    // the empty insert; the dividers account for the rest
-  return { drawer, dividerCost: total - drawer, dividers: divs.length, dividerArea, total, shipping: shippingFor(W, L, H, divs.length, dividerArea) };
+  const walls = wallsOn();
+  const total = priceFor(W, L, H, divs.length, dividerArea, walls);
+  const drawer = Math.min(total, priceFor(W, L, H, 0, 0, false));             // the empty insert (without exterior walls); the dividers account for the rest
+  const wallsCost = walls ? Math.max(0, Math.min(total - drawer, priceFor(W, L, H, 0, 0, true) - drawer)) : 0;       // the exterior walls and their hardware
+  const wallArea = walls ? Math.round(2 * partH * (W + L - 2 * WALL) * 100) / 100 : 0;      // at the dividers' height, like the divider area the order form receives
+  return { drawer, wallsCost, walls, wallArea, dividerCost: total - drawer - wallsCost, dividers: divs.length, dividerArea, total, shipping: shippingFor(W, L, H, divs.length, dividerArea, walls) };
 }
 const estimatePrice = () => priceBreakdown().total;
 
@@ -624,7 +631,7 @@ function loadSnapshot(text) {
   state.names = s.names || [];
 }
 function persist() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ u: IN, decimal: state.decimal, dims: state.dims, drawer: state.drawer, gap: state.gap, label: state.label, thick: state.thick, segs: state.segs, eq: state.eq, fix: state.fix, names: state.names, photo: state.photo, suggested: state.suggested })); } catch (e) { /* storage unavailable */ }
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ u: IN, decimal: state.decimal, dims: state.dims, drawer: state.drawer, gap: state.gap, label: state.label, thick: state.thick, walls: state.walls, segs: state.segs, eq: state.eq, fix: state.fix, names: state.names, photo: state.photo, suggested: state.suggested })); } catch (e) { /* storage unavailable */ }
 }
 // A divider's start rests on the far face of the divider before it and its finish on the near face of the one after it. Layouts saved
 // before that was always so can have an end on the wrong face (so the divider ran through the one it meets): put it right.
@@ -645,6 +652,7 @@ function restore() {
       state.label = cleanLabel(saved.label);
       const { W, L } = drawerSize();
       state.thick = OBD && (saved.thick === 0.25 || saved.thick === 0.375) ? saved.thick : null;
+      state.walls = OBD && saved.walls === true;
       state.fix = []; state.names = []; state.photo = !!saved.photo; state.suggested = !!saved.suggested;
       if (Array.isArray(saved.segs)) { healEnds(saved.segs); state.segs = saved.segs; state.eq = Array.isArray(saved.eq) ? saved.eq : []; state.fix = Array.isArray(saved.fix) ? saved.fix : []; state.names = Array.isArray(saved.names) ? saved.names.filter(n => n && typeof n.name === 'string').map(n => ({ ...n, name: cleanName(n.name) })) : []; }
       else if (saved.root && saved.root.free && Array.isArray(saved.root.free.segs)) { state.segs = saved.root.free.segs; state.eq = []; }
@@ -1732,6 +1740,8 @@ function refresh() {
   $('#price-total').textContent = fmtMoney(pb.total);
   $('#price-base').textContent = fmtMoney(pb.drawer);
   $('#price-material').textContent = fmtMoney(pb.dividerCost);
+  $('#price-walls-label').hidden = $('#price-walls').hidden = !pb.walls; $('#price-walls').textContent = fmtMoney(pb.wallsCost);
+  $('#walls-card').hidden = !OBD; $('#walls-toggle').checked = wallsOn();
   $('#price-dividers-label').textContent = divided ? `Dividers (${pb.dividers})` : 'Dividers';
   $('#plan-price').textContent = fmtMoney(pb.total);
   $('#fb-price').textContent = fmtMoney(pb.total);
@@ -1853,6 +1863,27 @@ $('#unit-toggle').addEventListener('click', () => {
     if (JSON.stringify([state.drawer, state.gap]) !== before) showNote('Sizes were rounded to the nearest 1/8″ for the fraction lists.', 'warn', 6000);
   } else { state.decimal = true; sizesChanged(); }
 });
+
+/* ---------- Organizer By Design: exterior walls ---------- */
+// A switch for walls around the perimeter. They take room from the spaces (the sheet thickness on every side), so the layout
+// has to still fit; the planner leaves the switch as it was and says so when it does not.
+function setWalls(on) {
+  const before = state.walls;
+  state.walls = on;
+  drawerSize();
+  if (!segsValid(state.segs, wholeRect())) {
+    state.walls = before; drawerSize();
+    showNote('There is not enough room for exterior walls with this layout. Move or remove a divider next to the edge first.', 'warn', 7000);
+    sizesChanged();
+    return;
+  }
+  sizesChanged();
+}
+{
+  const hint = document.querySelector('#walls-card small');
+  if (hint) hint.textContent = `Walls around the edge. Adds ${fmtMoney(OBD_PRICE.hardware)} for hardware plus the wall material.`;
+  on('#walls-toggle', 'change', e => setWalls(e.target.checked));
+}
 
 /* ---------- Organizer By Design: drawer size and fit ---------- */
 // Entered the way the store's other organizers do it: the drawer's inside width and length (whole inches and a fraction,
@@ -2185,7 +2216,7 @@ async function drawingPNG() {
 // Everything needed to open the design again exactly as it was (the plan data and the PDF both carry it)
 const PRODUCT = OBD ? 'obd' : 'stauber';
 function plannerState() {
-  return { v: 1, product: PRODUCT, drawer: { ...state.drawer }, gap: state.gap, label: state.label, decimal: state.decimal, thick: state.thick, segs: state.segs, eq: state.eq, fix: state.fix, names: state.names };
+  return { v: 1, product: PRODUCT, drawer: { ...state.drawer }, gap: state.gap, label: state.label, decimal: state.decimal, thick: state.thick, ...(wallsOn() ? { walls: true } : {}), segs: state.segs, eq: state.eq, fix: state.fix, names: state.names };
 }
 function designData() {
   const { W, L, H, partH } = drawerSize();
@@ -2194,7 +2225,7 @@ function designData() {
   const r = v => Math.round(v * 100000) / 100000;                              // five decimals: a 1/32 in gap needs them
   return {
     metadata: { version: '2.0', units: 'inches', drawer_interior_in: { width: unitsToIn(state.drawer.w), length: unitsToIn(state.drawer.l), height: unitsToIn(state.drawer.h) }, safety_gap_in: unitsToIn(state.gap), drawer_label: drawerLabel(), ...(state.photo || state.suggested ? { suggested_from_photo: true, drawer_size_confirmed_measured: !state.photo } : {}) },   // drawer.* below is the insert itself
-    drawer: { width_in: r(W), length_in: r(L), height_in: r(H), thickness_in: WALL, part_height_in: r(partH), exterior_walls: !OBD },   // height_in is overall
+    drawer: { width_in: r(W), length_in: r(L), height_in: r(H), thickness_in: WALL, part_height_in: r(partH), exterior_walls: !OBD || state.walls },   // height_in is overall
     dividers: physicalDividers(divs).map((d, i) => ({
       id: `divider-${i}`, orientation: d.axis === 'v' ? 'vertical' : 'horizontal',
       x_in: r(d.axis === 'v' ? d.pos : d.start), y_in: r(d.axis === 'v' ? d.start : d.pos), length_in: r(d.length),
@@ -2206,7 +2237,7 @@ function designData() {
     })),
     planner_state: plannerState(),                               // lets the planner open this design again (also inside the PDF)
     price_estimate: {
-      drawer: r(priceBreakdown().drawer), dividers: r(priceBreakdown().dividerCost), total: r(priceBreakdown().total),
+      drawer: r(priceBreakdown().drawer), ...(wallsOn() ? { exterior_walls: r(priceBreakdown().wallsCost) } : {}), dividers: r(priceBreakdown().dividerCost), total: r(priceBreakdown().total),
     },
     order_fields: { drawer_label: drawerLabel(), divider_count: priceBreakdown().dividers, divider_area_sq_in: priceBreakdown().dividerArea, shipping_weight_lb: priceBreakdown().shipping.billable },
     shipping: (() => { const s = priceBreakdown().shipping; if (s.obd) return { billable_weight_lb: s.billable }; return { box_in: s.boxDims, actual_weight_lb: r(s.actual), dimensional_weight_lb: r(s.dimensional), billable_weight_lb: s.billable }; })(),
@@ -2217,6 +2248,7 @@ function cutList() {
   const { W, L, partH } = drawerSize();
   const divs = physicalDividers(currentLayout().divs);
   const rows = [{ qty: 1, part: 'Bottom panel', a: W, b: L }];
+  if (wallsOn()) rows.push({ qty: 2, part: 'Exterior wall (sides)', a: L, b: partH }, { qty: 2, part: 'Exterior wall (ends)', a: W - 2 * WALL, b: partH });      // the same parts as the DXF: the sides run the full length, the ends fit between them
   const groups = new Map();
   for (const d of divs) {
     const key = Math.round(d.length * 1000) / 1000;
@@ -2249,10 +2281,12 @@ function sheetData({ pdf = false } = {}) {
         ['Insert size (width × length × height)', `${exact(W)} × ${exact(L)} × ${exact(H)}`],
         ['Divider height (insert height less one sheet)', exact(partH)],
         ['Sheet thickness', exact(WALL)],
+        ...(OBD ? [['Exterior walls', wallsOn() ? 'Yes' : 'No']] : []),
         ['Open spaces', String(data.compartments.length)],
       ] },
       ...(pdf ? [] : [{ title: 'Cost estimate', right: [1], total: true, rows: [
         [OBD ? 'Insert (base)' : 'Insert (bottom and outer walls)', fmtMoney(pb.drawer)],
+        ...(pb.walls ? [[`Exterior walls (4, ${pb.wallArea.toFixed(1)} sq in, with ${fmtMoney(OBD_PRICE.hardware)} hardware)`, fmtMoney(pb.wallsCost)]] : []),
         [`Dividers (${pb.dividers}, ${pb.dividerArea.toFixed(1)} sq in)`, fmtMoney(pb.dividerCost)],
         ['Estimated total', fmtMoney(pb.total)],
       ] }]),
@@ -3047,7 +3081,7 @@ function applyPlannerState(ps) {
   const ids = new Set(ps.segs.map(g => g && g.id));
   if (!ps.segs.every(g => g && Number.isInteger(g.id) && (g.axis === 'v' || g.axis === 'h') && whole(g.u, -1e-9, 1 + 1e-9) && end(g.a) && end(g.b) && (g.a.r === null || ids.has(g.a.r)) && (g.b.r === null || ids.has(g.b.r)))) throw designProblem('That design file is not complete.');
   state.drawer = { w: d.w, l: d.l, h: d.h }; state.gap = ps.gap;
-  state.label = cleanLabel(ps.label); state.thick = OBD && (ps.thick === 0.25 || ps.thick === 0.375) ? ps.thick : null;
+  state.label = cleanLabel(ps.label); state.thick = OBD && (ps.thick === 0.25 || ps.thick === 0.375) ? ps.thick : null; state.walls = OBD && ps.walls === true;
   state.decimal = !!ps.decimal || (!OBD && ([d.w, d.l, d.h].some(v => v % EIGHTH !== 0) || !GAPS.includes(ps.gap)));
   state.segs = ps.segs.map(g => ({ id: g.id, axis: g.axis, u: g.u, a: { r: g.a.r, e: g.a.e }, b: { r: g.b.r, e: g.b.e } }));
   healEnds(state.segs);
@@ -3064,12 +3098,12 @@ function applyPlannerState(ps) {
 function applyGeometry(d) {
   const dr = d.drawer, md = d.metadata, iv = md && md.drawer_interior_in;
   if (!dr || !md || !iv || !Array.isArray(d.dividers)) return false;
-  if ((dr.exterior_walls !== false) !== !OBD) throw designProblem('That design was made for a different product, so it cannot be opened here.');
+  if (OBD ? ![0.25, 0.375].some(t => Math.abs(t - dr.thickness_in) < 1e-6) : dr.exterior_walls === false) throw designProblem('That design was made for a different product, so it cannot be opened here.');
   if (!whole(iv.width, 1, 60) || !whole(iv.length, 1, 60) || !whole(iv.height, 0.25, 20) || !whole(md.safety_gap_in, 0, GAP_MAX / IN)) throw designProblem('That design file is not complete.');
   if (!OBD && Math.abs(dr.thickness_in - WALL) > 1e-6) throw designProblem('That design was made for a different material, so it cannot be opened here.');
   state.drawer = { w: Math.round(iv.width * IN), l: Math.round(iv.length * IN), h: Math.round(iv.height * IN) };
   state.gap = GAPS.find(g => Math.abs(g - md.safety_gap_in * IN) < 1) ?? Math.round(md.safety_gap_in * IN * 2) / 2;       // a half ten-thousandth is a 1/32 in multiple
-  state.label = cleanLabel(md.drawer_label); state.thick = OBD && (dr.thickness_in === 0.25 || dr.thickness_in === 0.375) ? dr.thickness_in : null;
+  state.label = cleanLabel(md.drawer_label); state.thick = OBD && (dr.thickness_in === 0.25 || dr.thickness_in === 0.375) ? dr.thickness_in : null; state.walls = OBD && dr.exterior_walls === true;
   state.decimal = !OBD && ([state.drawer.w, state.drawer.l, state.drawer.h].some(v => v % EIGHTH !== 0) || !GAPS.includes(state.gap));
   state.eq = []; state.fix = []; state.names = []; state.segs = [];
   syncInsert(); drawerSize();
@@ -3096,7 +3130,7 @@ function applyGeometry(d) {
 // Open a design (the file's contents) in the planner. Throws a problem with a message that can be shown, leaving everything as it was.
 function loadDesign(obj) {
   if (!obj || typeof obj !== 'object') throw designProblem('That file could not be read.');
-  const backup = { drawer: { ...state.drawer }, dims: { ...state.dims }, gap: state.gap, label: state.label, decimal: state.decimal, thick: state.thick, segs: state.segs, eq: state.eq, fix: state.fix, names: state.names, photo: state.photo, suggested: state.suggested };
+  const backup = { drawer: { ...state.drawer }, dims: { ...state.dims }, gap: state.gap, label: state.label, decimal: state.decimal, thick: state.thick, walls: state.walls, segs: state.segs, eq: state.eq, fix: state.fix, names: state.names, photo: state.photo, suggested: state.suggested };
   const oldNext = nextId;
   try {
     const raw = obj.planner_state || (obj.v === 1 && obj.segs ? obj : null);
@@ -3238,7 +3272,7 @@ if (EMBED) {
     window.parent.postMessage({
       type: 'drawer-insert-plan', version: 1,
       dims: { width: W, length: L, height: H }, label: drawerLabel(),
-      dividerCount: pb.dividers, dividerArea: pb.dividerArea, total: Math.round(pb.total * 100) / 100, weight: pb.shipping.billable, thickness: WALL,
+      dividerCount: pb.dividers + (pb.walls ? 4 : 0), dividerArea: Math.round((pb.dividerArea + pb.wallArea) * 100) / 100, exteriorWalls: !!pb.walls, total: Math.round(pb.total * 100) / 100, weight: pb.shipping.billable, thickness: WALL,
       json: jsonText(), pdf: buf,
       ...(OBD ? { drawerEntered: `${fmtFit(state.drawer.w)} W × ${fmtFit(state.drawer.l)} L`.replace(/\u00a0/g, ' '), fit: fitText() } : {}),
     }, '*', [buf]);

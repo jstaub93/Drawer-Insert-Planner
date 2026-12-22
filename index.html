@@ -137,6 +137,14 @@
       </div>
     </section>
 
+    <section class="card walls-card" id="walls-card" hidden>
+      <label class="walls-row" for="walls-toggle">
+        <span class="walls-text"><b>Exterior walls</b><small></small></span>
+        <input type="checkbox" id="walls-toggle" role="switch">
+        <span class="walls-switch" aria-hidden="true"></span>
+      </label>
+    </section>
+
     <section class="card" aria-labelledby="h-label">
       <h2 id="h-label">Drawer label</h2>
       <p class="note">Optional. A few words, printed at the top of your plan, such as what the drawer holds.</p>
@@ -158,6 +166,7 @@
       <div class="total" id="price-total" aria-live="polite">$0.00</div>
       <dl class="facts small">
         <dt>Insert</dt><dd id="price-base">$0.00</dd>
+        <dt id="price-walls-label" hidden>Exterior walls</dt><dd id="price-walls" hidden>$0.00</dd>
         <dt id="price-dividers-label">Dividers</dt><dd id="price-material">$0.00</dd>
       </dl>
       <p class="note" id="est-note">Divide the drawer to get a cost.</p>
