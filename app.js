@@ -1890,7 +1890,7 @@ function setWalls(on) {
 }
 {
   const hint = document.querySelector('#walls-card small');
-  if (hint) hint.textContent = `Walls around the edge. Adds ${fmtMoney(OBD_PRICE.hardware)} for hardware plus the wall material.`;
+  if (hint) hint.textContent = 'Adds walls around the whole edge.';
   on('#walls-toggle', 'change', e => setWalls(e.target.checked));
 }
 
@@ -2297,7 +2297,7 @@ function sheetData({ pdf = false } = {}) {
       ] },
       ...(pdf ? [] : [{ title: 'Cost estimate', right: [1], total: true, rows: [
         [OBD ? 'Insert (base)' : 'Insert (bottom and outer walls)', fmtMoney(pb.drawer)],
-        ...(pb.walls ? [[`Exterior walls (4, ${pb.wallArea.toFixed(1)} sq in, with ${fmtMoney(OBD_PRICE.hardware)} hardware)`, fmtMoney(pb.wallsCost)]] : []),
+        ...(pb.walls ? [[`Exterior walls (4, ${pb.wallArea.toFixed(1)} sq in)`, fmtMoney(pb.wallsCost)]] : []),
         [`Dividers (${pb.dividers}, ${pb.dividerArea.toFixed(1)} sq in)`, fmtMoney(pb.dividerCost)],
         ['Estimated total', fmtMoney(pb.total)],
       ] }]),
