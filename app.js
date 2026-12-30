@@ -577,9 +577,9 @@ function physicalDividers(divs) {
 }
 
 // Shipping weight the way UPS bills it (pounds): the acrylic parts plus the honeycomb box, with a 10% margin, against
-// the box's dimensional weight (each box side is the insert plus 2 in, each rounded to a whole inch, divided by 139).
+// the box's dimensional weight (each box side is the insert plus 4 in, each rounded to a whole inch, divided by 139).
 // Mirrors pricing/weight_model.py.
-const SHIP = { acrylic: 1.18 * 16.387064 / 453.59237, honeycomb: 6 / (48 * 96), allowance: 2, safety: 1.10, divisor: 139 };
+const SHIP = { acrylic: 1.18 * 16.387064 / 453.59237, honeycomb: 6 / (48 * 96), allowance: 4, safety: 1.10, divisor: 139 };
 // Organizer By Design: its own price formula, the same as its other products (29.83 + 0.4 x thickness x (base + divider area)) with
 // a further 19.83 and 15% on top for a custom layout, and its weight formula. The area of dividers uses their full height.
 const OBD_PRICE = { base: 29.83, extra: 19.83, rate: 0.4, markup: 1.15, raise: 1.15, hardware: 15 };       // markup: the custom-layout 15%; raise: a further 15% on the whole price (Dec 2026)
@@ -2302,7 +2302,7 @@ function sheetData({ pdf = false } = {}) {
         ['Estimated total', fmtMoney(pb.total)],
       ] }]),
       ...(pdf ? [] : [{ title: 'Shipping', right: [1], rows: pb.shipping.obd ? [['Shipping weight (1.2 × 0.038 × thickness × base and divider area)', `${pb.shipping.billable.toFixed(2)} lb`]] : [
-        ['Box (each side is the insert plus 2 in)', `${pb.shipping.boxDims.join(' × ')} in`],
+        ['Box (each side is the insert plus 4 in)', `${pb.shipping.boxDims.join(' × ')} in`],
         ['Actual weight (acrylic and box, plus 10%)', `${pb.shipping.actual.toFixed(1)} lb`],
         ['Dimensional weight (UPS, divided by 139)', `${pb.shipping.dimensional.toFixed(1)} lb`],
         ['Billable weight (the greater, rounded up)', `${pb.shipping.billable} lb`],
